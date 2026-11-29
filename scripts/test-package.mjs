@@ -65,6 +65,16 @@ try {
     throw new Error("The packed SDK must carry the repository MIT license.");
   }
   if (manager === "npm" && runtime === "node") {
+    const skillPath = "skills/leadmagic-sdk/SKILL.md";
+    const installedSkill = await readFile(
+      join(workspace, "node_modules/leadmagic/dist", skillPath),
+      "utf8"
+    );
+    if (installedSkill !== (await readFile(join(root, skillPath), "utf8"))) {
+      throw new Error(
+        "The installed integration skill differs from its source."
+      );
+    }
     await copyFile(
       new URL("./fixtures/consumer.ts", import.meta.url),
       join(workspace, "consumer.ts")

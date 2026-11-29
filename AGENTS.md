@@ -14,13 +14,13 @@ This repository publishes the ESM package `leadmagic`. When adding LeadMagic to 
 
 Use the pnpm version pinned in `package.json`. From the repository root, run `pnpm install --frozen-lockfile`, then `pnpm check`. Put a regression test for changed behavior in `packages/leadmagic/test/`.
 
-| Change | Additional check |
-| --- | --- |
-| SDK exports, build or published files | After `pnpm check`, run `pnpm test:package npm node` to install the tarball in an empty project and check its runtime and TypeScript imports. CI also exercises pnpm, Yarn, Bun, Deno and workerd. |
-| API contracts or Bulk Queue | `pnpm contract:check` and `pnpm test:contract` compare against the pinned contract and exercise the public Sandbox. |
-| Framework adapters | `pnpm -F leadmagic-framework-examples smoke` |
-| shadcn email field | Edit `registry/email-field.tsx`, then run `pnpm registry:build`, `node scripts/build-registry.mjs --check` and `pnpm -F next-signup-example build`. |
-| Vercel playground | Run `pnpm --filter leadmagic-vercel-example... build`, start it with `pnpm -F leadmagic-vercel-example start`, then run `node examples/vercel/scripts/smoke.mjs http://127.0.0.1:3334` in a second terminal. |
-| HTTP examples in other languages | Run `python3 scripts/test-language.py python` with the changed language in place of `python`. The [language guide](examples/languages/README.md) lists all nine examples and their toolchains. |
+| Change                                | Additional check                                                                                                                                                                                             |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| SDK exports, build or published files | After `pnpm check`, run `pnpm test:package npm node` to install the tarball in an empty project and check its runtime and TypeScript imports. CI also exercises pnpm, Yarn, Bun, Deno and workerd.           |
+| API contracts or Bulk Queue           | `pnpm contract:check` and `pnpm test:contract` compare against the pinned contract and exercise the public Sandbox.                                                                                          |
+| Framework adapters                    | `pnpm -F leadmagic-framework-examples smoke`                                                                                                                                                                 |
+| shadcn email field                    | Edit `registry/email-field.tsx`, then run `pnpm registry:build`, `node scripts/build-registry.mjs --check` and `pnpm -F next-signup-example build`.                                                          |
+| Vercel playground                     | Run `pnpm --filter leadmagic-vercel-example... build`, start it with `pnpm -F leadmagic-vercel-example start`, then run `node examples/vercel/scripts/smoke.mjs http://127.0.0.1:3334` in a second terminal. |
+| HTTP examples in other languages      | Run `python3 scripts/test-language.py python` with the changed language in place of `python`. The [language guide](examples/languages/README.md) lists all nine examples and their toolchains.               |
 
 For changes to the published package, add a changeset with `pnpm changeset`. Releases use GitHub Actions to stage the verified tarball on npm with provenance. A package maintainer approves the staged version with 2FA. See [CONTRIBUTING.md](CONTRIBUTING.md) for the release procedure.

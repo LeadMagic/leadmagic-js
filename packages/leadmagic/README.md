@@ -35,7 +35,7 @@ if (funding.data?.found) {
 }
 ```
 
-A missing record returns a successful lookup with `data.found === false`. Finder sets `data.retryable` when checks could not complete. A company can have a funding profile and zero recorded rounds. Read actual spend from `meta.credits.consumed`. A Finder hit already contains a verified work email.
+A missing record returns a successful lookup with `data.found === false`. Finder sets `data.retryable` when checks could not complete. A company can have a funding profile and zero recorded rounds. Read actual spend from `meta.credits.consumed`. A Finder hit includes an email address and its validation status. Check `data.status === "valid"` before treating it as verified.
 
 For bulk, import `createBulkClient` from `leadmagic/bulk`, submit a dataset once and persist its job ID. Use `wait` in a background worker or resume from an independent request with `get`, `results` or a streaming CSV `download`. [Bulk Queue guide](https://github.com/LeadMagic/leadmagic-sdk/blob/main/docs/bulk.md)
 
@@ -123,6 +123,7 @@ The live client requires HTTPS for remote APIs and disables redirects. Local dev
 
 ## Docs
 
+- [Integrate with a coding agent](https://github.com/LeadMagic/leadmagic-sdk/blob/main/docs/coding-agents.md) · Install the project skill or point your agent at `node_modules/leadmagic/dist/skills/leadmagic-sdk/SKILL.md`.
 - [JavaScript SDK](https://leadmagic.io/docs/sdk/introduction)
 - [Validate emails in Next.js forms](https://leadmagic.io/docs/sdk/nextjs-forms)
 - [Errors](https://leadmagic.io/docs/sdk/errors)

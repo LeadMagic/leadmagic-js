@@ -56,6 +56,7 @@ Each method is available on the client and as a named import. `findCompany` rema
 
 ## Run the examples
 
+- [Coding agents](docs/coding-agents.md) · Give your agent a project-local skill for adding the SDK to an existing application.
 - [Vercel playground](examples/vercel) · Try all four lookups, submit a sandbox job, and download its results. Includes Vercel Connect setup.
 - [Bulk Queue guide](docs/bulk.md) · Submit one job, save its ID and recover results after a restart.
 - [Framework and runtime guide](docs/frameworks.md) · Choose a server boundary, package manager and client integration.

@@ -2,12 +2,12 @@
 
 The examples use the 0.4 SDK. Choose the install command for your package manager.
 
-| Package manager | Command |
-| --- | --- |
-| npm | `npm install "leadmagic@^0.4.0"` |
-| pnpm | `pnpm add "leadmagic@^0.4.0"` |
-| Yarn | `yarn add "leadmagic@^0.4.0"` |
-| Bun | `bun add "leadmagic@^0.4.0"` |
+| Package manager | Command                          |
+| --------------- | -------------------------------- |
+| npm             | `npm install "leadmagic@^0.4.0"` |
+| pnpm            | `pnpm add "leadmagic@^0.4.0"`    |
+| Yarn            | `yarn add "leadmagic@^0.4.0"`    |
+| Bun             | `bun add "leadmagic@^0.4.0"`     |
 
 All examples use ESM. A CommonJS application can call `await import("leadmagic")`. TypeScript supports NodeNext and Bundler module resolution.
 
