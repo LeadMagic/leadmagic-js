@@ -172,8 +172,8 @@ function Stage({ product }: { product: Product }) {
   );
   const input = config.sample;
   const example = bulk
-    ? `import { createBulkClient } from "@leadmagic/sdk/bulk";\n\nconst bulk = createBulkClient({ sandbox: true });\nconst job = await bulk.submit({\n  product: "${product}",\n  rows: ${JSON.stringify(config.rows.slice(0, 1))},\n});`
-    : `import { createClient } from "@leadmagic/sdk";\n\nconst lm = createClient({ sandbox: true });\nconst result = await lm.${config.method}(\n  ${"email" in input ? JSON.stringify(input.email) : JSON.stringify(input)},\n);`;
+    ? `import { createBulkClient } from "leadmagic/bulk";\n\nconst bulk = createBulkClient({ sandbox: true });\nconst job = await bulk.submit({\n  product: "${product}",\n  rows: ${JSON.stringify(config.rows.slice(0, 1))},\n});`
+    : `import { createClient } from "leadmagic";\n\nconst lm = createClient({ sandbox: true });\nconst result = await lm.${config.method}(\n  ${"email" in input ? JSON.stringify(input.email) : JSON.stringify(input)},\n);`;
 
   let actionLabel = bulk ? "Submit job" : "Run lookup";
   if (["lookup", "submit"].includes(pending)) {

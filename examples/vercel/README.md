@@ -8,7 +8,7 @@ From the repository root, run:
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm --filter @leadmagic/sdk build
+pnpm --filter leadmagic build
 pnpm --filter leadmagic-vercel-example dev
 ```
 
@@ -40,7 +40,7 @@ To use Connect, create or select a [LeadMagic connector](https://vercel.com/conn
 
 ```ts
 import { getToken } from "@vercel/connect";
-import { createClient } from "@leadmagic/sdk";
+import { createClient } from "leadmagic";
 
 const apiKey = await getToken(connectorUid, { subject: { type: "app" } });
 const lm = createClient({ apiKey });

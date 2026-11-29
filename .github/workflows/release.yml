@@ -27,7 +27,7 @@ permissions: {}
 
 env:
   RELEASE_BRANCH: changeset-release/main
-  PACKAGE_NAME: "@leadmagic/sdk"
+  PACKAGE_NAME: leadmagic
 
 jobs:
   plan:

@@ -1,7 +1,7 @@
-import { createClient } from "@leadmagic/sdk";
-import { createBulkClient } from "@leadmagic/sdk/bulk";
-import { checkEmail } from "@leadmagic/sdk/forms";
-import { signWebhook, verifyWebhook } from "@leadmagic/sdk/webhooks";
+import { createClient } from "leadmagic";
+import { createBulkClient } from "leadmagic/bulk";
+import { checkEmail } from "leadmagic/forms";
+import { signWebhook, verifyWebhook } from "leadmagic/webhooks";
 
 // Runs as a plain ESM consumer, including inside workerd without Node compatibility.
 export async function checkRuntime() {

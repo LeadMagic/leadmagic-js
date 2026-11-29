@@ -3,7 +3,7 @@
 A bulk job runs one product against a dataset. The service continues processing after your application exits. Configure `createBulkClient` on the server exactly as you would `createClient`.
 
 ```ts
-import { createBulkClient } from "@leadmagic/sdk/bulk";
+import { createBulkClient } from "leadmagic/bulk";
 
 const bulk = createBulkClient({ sandbox: true });
 const request = {
@@ -59,7 +59,7 @@ Use `pause`, `resume`, `setPriority` and `restart` only for jobs your applicatio
 Pass a public HTTPS callback URL and a server-generated secret in `callback`. Keep job tokens, signed URLs and signing secrets on the server. Verify the original request bytes before using a callback. The verifier returns null for an invalid signature or payload.
 
 ```ts
-import { verifyWebhook } from "@leadmagic/sdk/webhooks";
+import { verifyWebhook } from "leadmagic/webhooks";
 
 const event = await verifyWebhook({
   body: await request.arrayBuffer(),
