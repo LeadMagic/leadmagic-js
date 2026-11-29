@@ -2,19 +2,19 @@
 
 The examples use the 0.4 SDK. Choose the install command for your package manager.
 
-| Package manager | Command                          |
-| --------------- | -------------------------------- |
-| npm             | `npm install "leadmagic@^0.4.0"` |
-| pnpm            | `pnpm add "leadmagic@^0.4.0"`    |
-| Yarn            | `yarn add "leadmagic@^0.4.0"`    |
-| Bun             | `bun add "leadmagic@^0.4.0"`     |
+| Package manager | Command                               |
+| --------------- | ------------------------------------- |
+| npm             | `npm install "@leadmagic/sdk@^0.4.0"` |
+| pnpm            | `pnpm add "@leadmagic/sdk@^0.4.0"`    |
+| Yarn            | `yarn add "@leadmagic/sdk@^0.4.0"`    |
+| Bun             | `bun add "@leadmagic/sdk@^0.4.0"`     |
 
-All examples use ESM. A CommonJS application can call `await import("leadmagic")`. TypeScript supports NodeNext and Bundler module resolution.
+All examples use ESM. A CommonJS application can call `await import("@leadmagic/sdk")`. TypeScript supports NodeNext and Bundler module resolution.
 
 | Target                                                 | Integration                                                                                                                    | Verification                                                                                                                                                                                                      |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Node.js 20+, Bun                                       | Pass the workspace API key on the server. CommonJS applications can use dynamic import.                                        | SDK unit suite on supported Node lines. Packed npm, pnpm, Yarn and Bun consumer fixtures exercise supported imports.                                                                                              |
-| Deno                                                   | Import from `npm:leadmagic` and read the server key through `Deno.env.get`.                                                    | Packed SDK exercised in Deno with a local HTTP fixture.                                                                                                                                                           |
+| Deno                                                   | Import from `npm:@leadmagic/sdk` and read the server key through `Deno.env.get`.                                               | Packed SDK exercised in Deno with a local HTTP fixture.                                                                                                                                                           |
 | Cloudflare Workers                                     | In the fetch handler, pass `{ apiKey: env.LEADMAGIC_API_KEY }`.                                                                | Packed SDK in local `workerd` with Web APIs and no Node compatibility layer.                                                                                                                                      |
 | Next.js App Router / Vercel                            | Use a Route Handler or server action. The [playground](../examples/vercel) uses a private operator route and a public sandbox. | Production builds of both Next examples. HTTP smoke covers all four public sandbox lookups, job submission, recovery and CSV download.                                                                            |
 | Express, Fastify, NestJS, Hono, Elysia, tRPC           | Supply the workspace client on the server.                                                                                     | Framework HTTP servers, injection APIs or Fetch handlers with a transport fixture.                                                                                                                                |
@@ -29,10 +29,10 @@ The [framework examples](../examples/frameworks) include commands to run the typ
 
 ## Browsers and mobile
 
-React, Vue, Svelte, Angular, Solid, Vite applications and React Native/Expo can call an application-owned endpoint with `checkEmail`. Supply the absolute HTTPS route on mobile. Use `leadmagic/react` for the React hook and provider.
+React, Vue, Svelte, Angular, Solid, Vite applications and React Native/Expo can call an application-owned endpoint with `checkEmail`. Supply the absolute HTTPS route on mobile. Use `@leadmagic/sdk/react` for the React hook and provider.
 
 ```ts
-import { checkEmail, emailValidationQueryOptions } from "leadmagic/forms";
+import { checkEmail, emailValidationQueryOptions } from "@leadmagic/sdk/forms";
 
 const check = await checkEmail("ada@example.com", {
   endpoint: "/api/leadmagic/validate-email",
@@ -65,7 +65,7 @@ Create or select the LeadMagic connector, attach it to the project and environme
 
 ```ts
 import { getToken } from "@vercel/connect";
-import { createClient } from "leadmagic";
+import { createClient } from "@leadmagic/sdk";
 
 const apiKey = await getToken(connectorUid, { subject: { type: "app" } });
 const lm = createClient({ apiKey });

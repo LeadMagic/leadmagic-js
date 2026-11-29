@@ -1,5 +1,5 @@
+import type { BulkClient } from "@leadmagic/sdk/bulk";
 import { handleCallback } from "@vercel/queue";
-import type { BulkClient } from "leadmagic/bulk";
 
 interface Job {
   jobId: string;

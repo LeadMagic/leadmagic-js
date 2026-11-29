@@ -1,5 +1,5 @@
-import type { LeadMagicClient } from "leadmagic";
-import { createClient } from "leadmagic";
+import type { LeadMagicClient } from "@leadmagic/sdk";
+import { createClient } from "@leadmagic/sdk";
 
 /** These recipes use keyless synthetic data. Inject an authorized workspace client for live requests. */
 export const sandbox = createClient({

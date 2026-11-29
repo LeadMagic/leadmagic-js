@@ -10,17 +10,13 @@ Run this from your application repository and select the agents your team uses. 
 npx skills add LeadMagic/leadmagic-sdk --skill leadmagic-sdk
 ```
 
-To review the instructions before installing, open the [integration skill](../skills/leadmagic-sdk/SKILL.md). SDK 0.4.0 includes the same file at `node_modules/leadmagic/dist/skills/leadmagic-sdk/SKILL.md`. You can point your agent at that file directly.
+To review the instructions before installing, open the [integration skill](../skills/leadmagic-sdk/SKILL.md). SDK 0.4.0 includes the same file at `node_modules/@leadmagic/sdk/dist/skills/leadmagic-sdk/SKILL.md`. You can point your agent at that file directly.
 
-Install the SDK separately with your app's package manager. If npm has not yet published a version you need, you can try the candidate in your own app. Build the tarball from the SDK checkout.
+Install the SDK from your application directory.
 
 ```sh
-pnpm install --frozen-lockfile
-pnpm build
-pnpm -F leadmagic pack --pack-destination "$PWD"
+npm install @leadmagic/sdk
 ```
-
-Then run `npm install /absolute/path/to/leadmagic-0.4.0.tgz` in your application, using the actual path printed by the pack command. Switch the dependency to the registry version when it is available.
 
 ## Give the agent a task
 

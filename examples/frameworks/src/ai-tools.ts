@@ -1,12 +1,12 @@
-import { tool } from "ai";
-import type { LeadMagicClient } from "leadmagic";
-import { createBulkClient } from "leadmagic/bulk";
+import type { LeadMagicClient } from "@leadmagic/sdk";
+import { createBulkClient } from "@leadmagic/sdk/bulk";
 import {
   companyFundingInputSchema,
   enrichCompanyInputSchema,
   findEmailInputSchema,
   validateEmailInputSchema,
-} from "leadmagic/zod";
+} from "@leadmagic/sdk/zod";
+import { tool } from "ai";
 import { z } from "zod";
 import { sandbox } from "./lookup";
 
