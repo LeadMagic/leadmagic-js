@@ -462,36 +462,113 @@ describe("bulk queue", () => {
 });
 
 describe.skipIf(!process.env.LEADMAGIC_CONTRACT)("public Sandbox queue", () => {
+  const bulk = createBulkClient({
+    sandbox: true,
+    timeoutMs: 20_000,
+    maxRetries: 0,
+  });
+  const company = {
+    rows: [{ company_domain: "example.com" }],
+    output: { companyName: expect.any(String) },
+    csvField: "companyName",
+  } as const;
   const products = [
-    { product: "email_validation", rows: [{ email: "ada@example.com" }] },
+    {
+      product: "email_validation",
+      rows: [{ email: "ada@example.com" }],
+      output: { email_status: expect.any(String) },
+      csvField: "email_status",
+    },
     {
       product: "email_finder",
-      rows: [{ full_name: "Ada Lovelace", domain: "example.com" }],
+      rows: [{ full_name: "Ada Example", domain: "example.com" }],
+      output: {
+        domain: expect.any(String),
+        email: expect.any(String),
+        status: expect.any(String),
+      },
+      csvField: "domain",
     },
-    { product: "company_finder", rows: [{ company_domain: "example.com" }] },
-    { product: "company_funding", rows: [{ company_domain: "example.com" }] },
+    { product: "company_finder", ...company },
+    { product: "company_search", ...company },
+    {
+      product: "company_funding",
+      rows: [{ company_domain: "example.com" }],
+      output: {
+        basicInfo: expect.any(Object),
+        financialInfo: expect.any(Object),
+      },
+      csvField: "financialInfo",
+    },
   ] as const;
+
+  it("exposes the Sandbox bulk limits and supported features", async () => {
+    const { data, error } = await bulk.capabilities();
+    expect(error).toBeNull();
+    expect(data?.limits.maxInlineRows).toBeGreaterThan(0);
+    expect(data?.limits.maxSourceBytes).toBeGreaterThan(0);
+    expect(data?.features).toEqual(expect.any(Object));
+  }, 25_000);
+
   it.each(products)(
-    "submits and reads $product through the SDK",
+    "previews a $product row before submission",
     async ({ product, rows }) => {
-      const bulk = createBulkClient({ sandbox: true, timeoutMs: 20_000 });
-      const input = { product, rows: [...rows] };
-      const submitted = await bulk.submit(input);
+      const { data, error } = await bulk.validate({ product, rows: [...rows] });
+      expect(error).toBeNull();
+      expect(data?.totalRows).toBe(1);
+      expect(data?.headers).toEqual(
+        expect.arrayContaining(Object.keys(rows[0]))
+      );
+      expect(data?.previewRows).toEqual([expect.objectContaining(rows[0])]);
+    },
+    25_000
+  );
+
+  it.each(products)(
+    "returns $product job metadata, results and CSV after submission",
+    async ({ product, rows, output, csvField }) => {
+      const submitted = await bulk.submit({ product, rows: [...rows] });
       if (submitted.error) {
         throw submitted.error;
       }
       const id = submitted.data.jobId;
+      expect(submitted.data.product).toBe(product);
       const done = await bulk.wait(id, {
-        timeoutMs: 20_000,
-        pollIntervalMs: 500,
+        timeoutMs: 30_000,
+        pollIntervalMs: 1000,
       });
-      expect(done.data?.status).toBe("completed");
+      expect(done.error).toBeNull();
+      expect(done.data).toMatchObject({
+        job_id: id,
+        status: "completed",
+        total_rows: 1,
+        succeeded_items: 1,
+      });
+      const persistedProduct = done.data?.products;
+      if (product === "company_search" || product === "company_finder") {
+        expect([["company_finder"], ["company_search"]]).toContainEqual(
+          persistedProduct
+        );
+      } else {
+        expect(persistedProduct).toEqual([product]);
+      }
       const result = await bulk.results(id);
       expect(result.error).toBeNull();
-      expect(result.data?.rows).toHaveLength(1);
+      expect(result.data?.rows).toMatchObject([
+        { row_index: 0, lm_output: output },
+      ]);
       const csv = await bulk.download(id);
-      expect(await new Response(csv.data).text()).toContain("row_index");
+      if (csv.error) {
+        throw csv.error;
+      }
+      const [header, record] = (await new Response(csv.data).text())
+        .trim()
+        .split(/\r?\n/u);
+      expect(header?.split(",")).toEqual(
+        expect.arrayContaining(["row_index", "status", `output.${csvField}`])
+      );
+      expect(record).toBeTruthy();
     },
-    30_000
+    60_000
   );
 });
