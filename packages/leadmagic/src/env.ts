@@ -113,7 +113,7 @@ export function resolveConfig(options: ResolveOptions = {}): ResolvedConfig {
   if (isBrowser()) {
     throw clientError(
       "browser_runtime",
-      "LeadMagic API keys must stay on the server. Call LeadMagic from a route handler or server action, and use `@leadmagic/sdk/react` in the browser."
+      "LeadMagic API keys must stay on the server. Call LeadMagic from a route handler or server action, and use `leadmagic/react` in the browser."
     );
   }
 

@@ -1,8 +1,6 @@
-# @leadmagic/sdk
+# leadmagic
 
 ## 0.4.0
-
-First release under the `@leadmagic/sdk` name. Applications migrating from `leadmagic@0.4.0` can keep their API calls and change the package import prefix.
 
 ### Minor Changes
 

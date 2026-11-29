@@ -25,7 +25,7 @@
       }
     },
     {
-      // Copied into users' projects, where @/components and @leadmagic/sdk resolve.
+      // Copied into users' projects, where @/components and leadmagic resolve.
       "includes": [
         "registry/**",
         "examples/next-signup/components/email-field.tsx"

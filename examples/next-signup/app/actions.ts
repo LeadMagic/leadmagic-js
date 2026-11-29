@@ -1,6 +1,6 @@
 "use server";
 
-import { createClient } from "@leadmagic/sdk";
+import { createClient } from "leadmagic";
 
 export interface SignupState {
   email?: string;

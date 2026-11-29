@@ -1,7 +1,7 @@
 "use client";
 
-import type { UseEmailValidationOptions } from "@leadmagic/sdk/react";
-import { useEmailValidation } from "@leadmagic/sdk/react";
+import type { UseEmailValidationOptions } from "leadmagic/react";
+import { useEmailValidation } from "leadmagic/react";
 import type { ChangeEvent, ComponentProps, FocusEvent } from "react";
 import { useId } from "react";
 import { Input } from "@/components/ui/input";
@@ -24,7 +24,7 @@ export interface EmailFieldProps
 
 /**
  * An email input that checks the address with LeadMagic when it loses focus.
- * Requires the route from `createValidateEmailHandler` in `@leadmagic/sdk/next`.
+ * Requires the route from `createValidateEmailHandler` in `leadmagic/next`.
  * This file is yours: change the copy and layout freely.
  */
 export function EmailField({

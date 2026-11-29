@@ -1,6 +1,6 @@
 # Working on the LeadMagic SDK
 
-This repository publishes the ESM package `@leadmagic/sdk`. When adding LeadMagic to a customer application, use the [SDK integration skill](skills/leadmagic-sdk/SKILL.md).
+This repository publishes the ESM package `leadmagic`. When adding LeadMagic to a customer application, use the [SDK integration skill](skills/leadmagic-sdk/SKILL.md).
 
 ## Where to make a change
 

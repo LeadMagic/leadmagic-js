@@ -32,9 +32,6 @@ importers:
 
   examples/frameworks:
     dependencies:
-      '@leadmagic/sdk':
-        specifier: workspace:*
-        version: link:../../packages/leadmagic
       '@nestjs/common':
         specifier: 12.6.3
         version: 12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)
@@ -77,6 +74,9 @@ importers:
       hono:
         specifier: 4.13.23
         version: 4.13.23
+      leadmagic:
+        specifier: workspace:*
+        version: link:../../packages/leadmagic
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -117,15 +117,15 @@ importers:
 
   examples/next-signup:
     dependencies:
-      '@leadmagic/sdk':
-        specifier: workspace:*
-        version: link:../../packages/leadmagic
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
+      leadmagic:
+        specifier: workspace:*
+        version: link:../../packages/leadmagic
       next:
         specifier: 16.4.6
         version: 16.4.6(@babel/core@7.29.16)(@types/node@24.19.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -163,15 +163,15 @@ importers:
 
   examples/vercel:
     dependencies:
-      '@leadmagic/sdk':
-        specifier: workspace:*
-        version: link:../../packages/leadmagic
       '@vercel/connect':
         specifier: 2.9.6
         version: 2.9.6(ai@7.0.184(zod@4.6.7))
       '@vercel/queue':
         specifier: 0.11.0
         version: 0.11.0
+      leadmagic:
+        specifier: workspace:*
+        version: link:../../packages/leadmagic
       next:
         specifier: 16.4.6
         version: 16.4.6(@babel/core@7.29.16)(@types/node@24.19.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

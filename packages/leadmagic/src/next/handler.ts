@@ -224,7 +224,7 @@ function notify(
  *
  * ```ts
  * // app/api/leadmagic/validate-email/route.ts
- * import { createValidateEmailHandler } from "@leadmagic/sdk/next";
+ * import { createValidateEmailHandler } from "leadmagic/next";
  * export const POST = createValidateEmailHandler();
  * ```
  *
