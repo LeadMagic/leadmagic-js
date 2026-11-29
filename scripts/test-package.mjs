@@ -51,14 +51,23 @@ try {
     JSON.stringify({
       private: true,
       type: "module",
-      dependencies: { leadmagic: `file:./${tarball}` },
+      dependencies: { "@leadmagic/sdk": `file:./${tarball}` },
     })
   );
   run(manager, installs[manager]);
+  const installedPackage = JSON.parse(
+    await readFile(
+      join(workspace, "node_modules/@leadmagic/sdk/package.json"),
+      "utf8"
+    )
+  );
+  if (installedPackage.name !== "@leadmagic/sdk") {
+    throw new Error("The release tarball must be named @leadmagic/sdk.");
+  }
   const license = await readFile(join(root, "LICENSE"), "utf8");
   if (
     (await readFile(
-      join(workspace, "node_modules/leadmagic/LICENSE"),
+      join(workspace, "node_modules/@leadmagic/sdk/LICENSE"),
       "utf8"
     )) !== license
   ) {
@@ -67,7 +76,7 @@ try {
   if (manager === "npm" && runtime === "node") {
     const skillPath = "skills/leadmagic-sdk/SKILL.md";
     const installedSkill = await readFile(
-      join(workspace, "node_modules/leadmagic/dist", skillPath),
+      join(workspace, "node_modules/@leadmagic/sdk/dist", skillPath),
       "utf8"
     );
     if (installedSkill !== (await readFile(join(root, skillPath), "utf8"))) {

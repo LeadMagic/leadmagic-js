@@ -1,4 +1,7 @@
-import { verifyWebhook, WEBHOOK_SIGNATURE_HEADER } from "leadmagic/webhooks";
+import {
+  verifyWebhook,
+  WEBHOOK_SIGNATURE_HEADER,
+} from "@leadmagic/sdk/webhooks";
 import { readRequestBytes } from "./request-body";
 
 // These completion handlers receive summaries, with inlineResults disabled.

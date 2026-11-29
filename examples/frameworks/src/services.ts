@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import type { LeadMagicClient } from "@leadmagic/sdk";
 import { Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { initTRPC } from "@trpc/server";
@@ -10,7 +11,6 @@ import type {
 import express from "express";
 import Fastify from "fastify";
 import { Hono } from "hono";
-import type { LeadMagicClient } from "leadmagic";
 import { z } from "zod";
 import { companyLookup, sandbox, webLookup } from "./lookup";
 

@@ -27,6 +27,7 @@ permissions: {}
 
 env:
   RELEASE_BRANCH: changeset-release/main
+  PACKAGE_NAME: "@leadmagic/sdk"
 
 jobs:
   plan:
@@ -49,14 +50,15 @@ jobs:
         id: plan
         run: |
           version=$(jq -r .version packages/leadmagic/package.json)
+          test "$(jq -r .name packages/leadmagic/package.json)" = "$PACKAGE_NAME"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           if [[ -n $(find .changeset -name '*.md' -not -name 'README.md' -type f -print -quit) ]]; then
             echo 'pending=true' >> "$GITHUB_OUTPUT"
-          elif npm view "leadmagic@$version" version >/dev/null 2>&1; then
-            echo "leadmagic@$version is already on npm" >> "$GITHUB_STEP_SUMMARY"
-          elif git ls-remote --exit-code --tags origin "refs/tags/leadmagic@$version" >/dev/null 2>&1; then
+          elif npm view "${PACKAGE_NAME}@$version" version >/dev/null 2>&1; then
+            echo "${PACKAGE_NAME}@$version is already on npm" >> "$GITHUB_STEP_SUMMARY"
+          elif git ls-remote --exit-code --tags origin "refs/tags/${PACKAGE_NAME}@$version" >/dev/null 2>&1; then
             # Tagged but not on npm: it was staged and is waiting for approval.
-            echo "leadmagic@$version is staged on npm and waiting for approval" >> "$GITHUB_STEP_SUMMARY"
+            echo "${PACKAGE_NAME}@$version is staged on npm and waiting for approval" >> "$GITHUB_STEP_SUMMARY"
           else
             echo 'publish=true' >> "$GITHUB_OUTPUT"
           fi
@@ -89,7 +91,7 @@ jobs:
           # A rolled-back npm release can leave a newer, immutable Git tag.
           # Apply the changesets to the highest stable release in this history.
           current=$(jq -r .version packages/leadmagic/package.json)
-          tagged=$(git tag --merged HEAD --list 'leadmagic@*' | sed -nE 's/^leadmagic@([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' | sort -V | tail -1)
+          tagged=$(git tag --merged HEAD --list "${PACKAGE_NAME}@*" | sed -nE 's/^.*@([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' | sort -V | tail -1)
           if [[ -n "$tagged" && "$current" != "$tagged" && "$(printf '%s\n' "$current" "$tagged" | sort -V | tail -1)" == "$tagged" ]]; then
             npm pkg set "version=$tagged" --prefix packages/leadmagic
           fi
@@ -97,12 +99,12 @@ jobs:
           pnpm install --lockfile-only
           git add -A
           version=$(jq -r .version packages/leadmagic/package.json)
-          git commit -m "chore: release leadmagic@$version"
+          git commit -m "chore: release ${PACKAGE_NAME}@$version"
           git push --force origin "$RELEASE_BRANCH"
           if [[ -z $(gh pr list --head "$RELEASE_BRANCH" --state open --json url --jq '.[0].url // ""') ]]; then
             gh pr create --base main --head "$RELEASE_BRANCH" \
-              --title "chore: release leadmagic@$version" \
-              --body "Merging stages leadmagic@$version on npm for maintainer approval."
+              --title "chore: release ${PACKAGE_NAME}@$version" \
+              --body "Merging stages ${PACKAGE_NAME}@$version on npm for maintainer approval."
           fi
 
   build:
@@ -190,7 +192,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
-          tag="tags/leadmagic@$VERSION"
+          tag="tags/${PACKAGE_NAME}@$VERSION"
           if ! gh api "repos/$GITHUB_REPOSITORY/git/refs" \
               -f "ref=refs/$tag" -f "sha=$GITHUB_SHA" --silent; then
             existing=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/$tag" --jq '.object.sha')
@@ -200,6 +202,6 @@ jobs:
             fi
           fi
           {
-            echo "Staged leadmagic@$VERSION."
+            echo "Staged ${PACKAGE_NAME}@$VERSION."
             echo "Approve it on npmjs.com under Staged Packages to release it."
           } >> "$GITHUB_STEP_SUMMARY"

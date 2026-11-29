@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
+import { createClient } from "@leadmagic/sdk";
+import { signWebhook } from "@leadmagic/sdk/webhooks";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { H3 } from "h3";
-import { createClient } from "leadmagic";
-import { signWebhook } from "leadmagic/webhooks";
 import { createStaticHandler } from "react-router";
 import { receiveCompletion } from "../../vercel/lib/completions";
 import { completionHandler } from "../src/webhooks";

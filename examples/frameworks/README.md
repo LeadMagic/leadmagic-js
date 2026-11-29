@@ -4,7 +4,7 @@ These server examples share one company lookup and a keyless Sandbox client. Run
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm --filter leadmagic build
+pnpm --filter @leadmagic/sdk build
 pnpm --filter leadmagic-framework-examples typecheck
 pnpm --filter leadmagic-framework-examples smoke
 ```

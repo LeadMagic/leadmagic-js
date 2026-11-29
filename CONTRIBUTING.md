@@ -32,7 +32,7 @@ After changing `registry/email-field.tsx`, run `pnpm registry:build` so the exam
 
 ## Releases
 
-Merge the version pull request that GitHub Actions opens when changesets reach `main`. The release workflow installs the packed tarball in a clean project, stages those same bytes on npm with provenance, and tags the release commit. A package maintainer then opens **Staged Packages** on npm and approves the version with 2FA. Verify the public version with `npm view leadmagic@latest version`.
+Merge the version pull request that GitHub Actions opens when changesets reach `main`. The release workflow installs the packed tarball in a clean project, stages those same bytes on npm with provenance, and tags the release commit. A package maintainer then opens **Staged Packages** on npm and approves the version with 2FA. Verify the public version with `npm view @leadmagic/sdk@latest version`.
 
 To start the workflow manually, run `pnpm release` with an authenticated GitHub CLI. It dispatches the workflow on `main`. To retry a failed job, select **Re-run failed jobs** on the existing run.
 
@@ -42,6 +42,6 @@ To allow a package maintainer’s npm token as a fallback for one run, store it 
 gh workflow run release.yml --repo LeadMagic/leadmagic-sdk --ref main -f use_npm_token=true
 ```
 
-The staging step checks the token’s npm account, then stages the verified tarball with provenance. The account needs write access to `leadmagic`. Pushes and standard manual runs use trusted publishing.
+The staging step checks the token’s npm account, then stages the verified tarball with provenance. The account needs write access to `@leadmagic/sdk`. Pushes and standard manual runs use trusted publishing.
 
-If npm rejects staging with `E401`, a maintainer of the `leadmagic` npm package can check **Settings → Trusted publishing**. The stage-only GitHub Actions connection uses organization `LeadMagic`, repository `leadmagic-sdk`, workflow filename `release.yml`, and environment `npm`. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
+If npm rejects staging with `E401`, a maintainer of the `@leadmagic/sdk` npm package can check **Settings → Trusted publishing**. The stage-only GitHub Actions connection uses organization `LeadMagic`, repository `leadmagic-sdk`, workflow filename `release.yml`, and environment `npm`. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)

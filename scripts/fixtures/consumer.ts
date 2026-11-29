@@ -1,9 +1,9 @@
-import type { ValidateEmailResult } from "leadmagic";
-import { createClient } from "leadmagic";
-import { createBulkClient } from "leadmagic/bulk";
-import { checkEmail } from "leadmagic/forms";
-import { createValidateEmailHandler } from "leadmagic/next";
-import { verifyWebhook } from "leadmagic/webhooks";
+import type { ValidateEmailResult } from "@leadmagic/sdk";
+import { createClient } from "@leadmagic/sdk";
+import { createBulkClient } from "@leadmagic/sdk/bulk";
+import { checkEmail } from "@leadmagic/sdk/forms";
+import { createValidateEmailHandler } from "@leadmagic/sdk/next";
+import { verifyWebhook } from "@leadmagic/sdk/webhooks";
 
 export async function readFunding(domain: string) {
   const lm = createClient({ sandbox: true });

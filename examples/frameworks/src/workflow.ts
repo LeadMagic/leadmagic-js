@@ -1,4 +1,4 @@
-import { createBulkClient, isFinalStatus } from "leadmagic/bulk";
+import { createBulkClient, isFinalStatus } from "@leadmagic/sdk/bulk";
 import { FatalError, sleep } from "workflow";
 
 async function readJob(jobId: string) {

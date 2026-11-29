@@ -1,10 +1,10 @@
 import "server-only";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import type { LeadMagicOptions, Result } from "@leadmagic/sdk";
+import { createClient } from "@leadmagic/sdk";
+import type { BulkProductInputs } from "@leadmagic/sdk/bulk";
+import { createBulkClient } from "@leadmagic/sdk/bulk";
 import { getToken } from "@vercel/connect";
-import type { LeadMagicOptions, Result } from "leadmagic";
-import { createClient } from "leadmagic";
-import type { BulkProductInputs } from "leadmagic/bulk";
-import { createBulkClient } from "leadmagic/bulk";
 import { completionConfig } from "./completions";
 import type { Product } from "./products";
 import { isProduct } from "./products";

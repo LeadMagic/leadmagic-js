@@ -23,7 +23,7 @@ The latest release on npm.
 - The key is sent to `https` only (plain `http` is allowed for localhost), and never follows a redirect to another host.
 - The transport redacts the configured API key from network errors and API error bodies. The Sandbox strips authentication headers.
 
-**The form route (`leadmagic/next`)**
+**The form route (`@leadmagic/sdk/next`)**
 
 - Answers same-origin JSON requests only, with a 2 kB body limit.
 - Returns `{ verdict, roleBased }` and nothing else from the API.

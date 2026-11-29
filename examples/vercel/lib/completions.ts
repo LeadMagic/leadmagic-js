@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
+import type { BulkCallback } from "@leadmagic/sdk/bulk";
 import { send } from "@vercel/queue";
-import type { BulkCallback } from "leadmagic/bulk";
 import { verifiedDelivery } from "./verified-delivery";
 
 export interface Completion {
