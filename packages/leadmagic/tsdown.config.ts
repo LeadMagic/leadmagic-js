@@ -9,6 +9,10 @@ export default defineConfig({
   define: { __LEADMAGIC_VERSION__: JSON.stringify(version) },
   entry: {
     index: "src/index.ts",
+    "bulk/index": "src/bulk/index.ts",
+    "forms/index": "src/forms/index.ts",
+    webhooks: "src/webhooks.ts",
+    zod: "src/zod.ts",
     "next/index": "src/next/index.ts",
     "react/index": "src/react/index.ts",
   },
@@ -19,7 +23,7 @@ export default defineConfig({
   dts: true,
   clean: true,
   sourcemap: false,
-  deps: { neverBundle: ["react"] },
+  deps: { neverBundle: ["react", "zod"] },
   // The hook must stay a client module when imported from a Server Component tree.
   banner: ({ fileName }) =>
     fileName.startsWith("react/") ? { js: '"use client";' } : undefined,

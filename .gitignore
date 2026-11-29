@@ -4,9 +4,15 @@ dist
 .turbo
 coverage
 *.tgz
-.env
-.env.local
-.env*.local
+.env*
+!.env.example
 .DS_Store
 next-env.d.ts
 *.tsbuildinfo
+.vercel
+
+# Native language example builds
+examples/languages/*/target/
+examples/languages/csharp/bin/
+examples/languages/csharp/obj/
+__pycache__/

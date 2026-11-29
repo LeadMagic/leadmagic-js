@@ -1,4 +1,3 @@
-export type { EmailVerdict } from "../resources/email";
 export {
   type CheckEmailOptions,
   checkEmail,
@@ -7,7 +6,8 @@ export {
   type EmailValidationResult,
   emailValidationQueryOptions,
   type RequestHeaders,
-} from "./check-email";
+} from "../forms/check-email";
+export type { EmailVerdict } from "../resources/email";
 export {
   type EmailValidationDefaults,
   LeadMagicProvider,

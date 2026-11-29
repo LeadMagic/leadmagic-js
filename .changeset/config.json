@@ -7,5 +7,9 @@
   "access": "public",
   "baseBranch": "main",
   "updateInternalDependencies": "patch",
-  "ignore": ["next-signup-example"]
+  "ignore": [
+    "next-signup-example",
+    "leadmagic-vercel-example",
+    "leadmagic-framework-examples"
+  ]
 }

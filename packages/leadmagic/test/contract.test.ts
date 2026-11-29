@@ -57,6 +57,31 @@ describe("Sandbox contract", () => {
     expect(data?.company?.company_domain).toBe("stripe.com");
   });
 
+  it.each(["found", "empty"] as const)(
+    "normalizes Sandbox %s lookups",
+    async (sandboxOutcome) => {
+      const options = { sandboxOutcome };
+      const [finder, company, funding] = await Promise.all([
+        sandbox.findEmail(
+          { fullName: "Ada Example", domain: "example.com" },
+          options
+        ),
+        sandbox.enrichCompany({ domain: "example.com" }, options),
+        sandbox.getCompanyFunding({ domain: "example.com" }, options),
+      ]);
+      for (const result of [finder, company, funding]) {
+        expect(result.error).toBeNull();
+        expect(result.data?.found).toBe(sandboxOutcome === "found");
+        expect(result.meta.credits.consumed).toBe(0);
+      }
+      if (funding.data?.found) {
+        expect(
+          funding.data.funding.financialInfo.fundingHistory.length
+        ).toBeGreaterThan(0);
+      }
+    }
+  );
+
   it("getCredits reads a number", async () => {
     const { data, error } = await sandbox.getCredits();
     expect(error).toBeNull();

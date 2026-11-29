@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { EmailVerdict } from "../resources/email";
-import type { EmailValidationResult, RequestHeaders } from "./check-email";
+import type {
+  EmailValidationResult,
+  RequestHeaders,
+} from "../forms/check-email";
 import {
   checkEmail,
   DEFAULT_STALE_TIME_MS,
   EmailCheckError,
   isVerdict,
   looksLikeEmail,
-} from "./check-email";
+} from "../forms/check-email";
+import type { EmailVerdict } from "../resources/email";
 import type { CachedAnswer, CheckStore, PendingCheck } from "./provider";
 import { createCheckStore, useLeadMagicContext } from "./provider";
 

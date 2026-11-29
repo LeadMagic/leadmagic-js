@@ -2,6 +2,7 @@ import type { Server } from "node:http";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
+import { createBulkClient } from "../src/bulk";
 import { createClient } from "../src/index";
 import { hangingReply, mockFetch, problem, VALID_EMAIL_BODY } from "./helpers";
 
@@ -31,7 +32,7 @@ describe("responses", () => {
       credits: { consumed: 0.25, remaining: 99.75 },
       rateLimit: { limit: 300, remaining: 299 },
     });
-    expect(mock.calls[0]?.headers["user-agent"]).toMatch(/^leadmagic-js\//u);
+    expect(mock.calls[0]?.headers["user-agent"]).toMatch(/^leadmagic-sdk\//u);
     expect(mock.calls[0]?.headers["x-idempotency-key"]).toBeTruthy();
   });
 
@@ -303,5 +304,211 @@ describe("key safety", () => {
     expect(error?.code).toBe("network_error");
     expect(error?.message).not.toContain(apiKey);
     expect(JSON.stringify(error)).not.toContain(apiKey);
+  });
+});
+
+describe("transport boundaries", () => {
+  it("stops buffering an oversized response and does not retry it", async () => {
+    let cancelled = false;
+    const mock = mockFetch(
+      () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            pull(controller) {
+              controller.enqueue(new Uint8Array(8));
+            },
+            cancel() {
+              cancelled = true;
+            },
+          }),
+          {
+            status: 503,
+            headers: { "x-request-id": "req_size_limit", "retry-after": "0" },
+          }
+        )
+    );
+    const { error, meta } = await createClient({
+      apiKey,
+      fetch: mock.fetch,
+      maxResponseBytes: 12,
+    }).getCredits();
+    expect(cancelled).toBe(true);
+    expect(mock.calls).toHaveLength(1);
+    expect(error?.code).toBe("unexpected_response");
+    expect(meta.requestId).toBe("req_size_limit");
+    expect(meta.status).toBe(503);
+  });
+
+  it.each([
+    [401, "auth"],
+    [402, "billing"],
+  ] as const)(
+    "preserves a definite HTTP %s rejection even when the bulk error body is oversized",
+    async (status, kind) => {
+      const mock = mockFetch({
+        status,
+        headers: { "x-request-id": "req_rejected" },
+        body: { detail: "A verbose error message." },
+      });
+      const result = await createBulkClient({
+        apiKey,
+        fetch: mock.fetch,
+        maxResponseBytes: 8,
+      }).submit({
+        product: "email_validation",
+        rows: [{ email: "ada@example.com" }],
+      });
+      expect(result.error).toMatchObject({
+        code: `http_${status}`,
+        kind,
+        status,
+        requestId: "req_rejected",
+      });
+      expect(mock.calls).toHaveLength(1);
+    }
+  );
+
+  it("does not retry a 429 with an unreadable reason", async () => {
+    const mock = mockFetch({
+      status: 429,
+      headers: { "retry-after": "0" },
+      body: { code: "daily_budget_exceeded" },
+    });
+    const result = await createClient({
+      apiKey,
+      fetch: mock.fetch,
+      maxResponseBytes: 8,
+    }).getCredits();
+    expect(result.error?.status).toBe(429);
+    expect(mock.calls).toHaveLength(1);
+  });
+
+  it("accepts a complete multi-byte response exactly at the configured byte limit", async () => {
+    const raw = JSON.stringify({ credits: 5, info: "慶" });
+    const bytes = new TextEncoder().encode(raw);
+    const fetch = mockFetch(
+      () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              for (const byte of bytes) {
+                controller.enqueue(Uint8Array.of(byte));
+              }
+              controller.close();
+            },
+          })
+        )
+    );
+    const client = createClient({
+      apiKey,
+      maxResponseBytes: bytes.length,
+      fetch: fetch.fetch,
+    });
+    expect((await client.getCredits()).data?.available).toBe(5);
+    expect(() =>
+      createClient({ apiKey, maxResponseBytes: Number.POSITIVE_INFINITY })
+    ).toThrow(RangeError);
+  });
+
+  it("redacts decoded problem text and drops request IDs containing a credential", async () => {
+    const response = JSON.stringify(
+      problem(401, "invalid_api_key", { detail: apiKey })
+    ).replace(apiKey, `\\u006c${apiKey.slice(1)}`);
+    const mock = mockFetch(
+      () =>
+        new Response(response, {
+          status: 401,
+          headers: { "x-request-id": apiKey },
+        })
+    );
+    const result = await createClient({
+      apiKey,
+      fetch: mock.fetch,
+    }).getCredits();
+    expect(result.error?.message).toBe("[api key]");
+    expect(result.meta.requestId).toBeUndefined();
+    expect(JSON.stringify(result)).not.toContain(apiKey);
+  });
+
+  it("omits ambient browser credentials when calling the sandbox", async () => {
+    let credentials: RequestCredentials | undefined;
+    await createClient({
+      sandbox: true,
+      fetch(_input, init) {
+        credentials = init?.credentials;
+        return Promise.resolve(Response.json({ credits: 1 }));
+      },
+    }).getCredits();
+    expect(credentials).toBe("omit");
+  });
+
+  it("preserves response metadata when reading the body fails", async () => {
+    const body = new ReadableStream({
+      start(controller) {
+        controller.error(new Error("connection closed"));
+      },
+    });
+    const mock = mockFetch(
+      () =>
+        new Response(body, {
+          headers: { "x-request-id": "req_body_truncated" },
+        })
+    );
+    const result = await createClient({
+      apiKey,
+      fetch: mock.fetch,
+      maxRetries: 0,
+    }).getCredits();
+    expect(result.error?.code).toBe("network_error");
+    expect(result.meta).toMatchObject({
+      status: 200,
+      requestId: "req_body_truncated",
+    });
+  });
+
+  it("rejects invalid retry and timeout values before sending", async () => {
+    const mock = mockFetch();
+    const client = createClient({ apiKey, fetch: mock.fetch });
+    expect(
+      (await client.getCredits({ maxRetries: Number.NaN })).error?.code
+    ).toBe("invalid_input");
+    expect(
+      (await client.getCredits({ timeoutMs: Number.POSITIVE_INFINITY })).error
+        ?.code
+    ).toBe("invalid_input");
+    expect(mock.calls).toHaveLength(0);
+  });
+
+  it("returns budget errors on the first attempt", async () => {
+    const mock = mockFetch({
+      status: 429,
+      body: problem(429, "monthly_budget_exceeded"),
+      headers: { "retry-after": "0" },
+    });
+    const result = await createClient({
+      apiKey,
+      fetch: mock.fetch,
+    }).getCredits();
+    expect(result.error?.kind).toBe("billing");
+    expect(mock.calls).toHaveLength(1);
+  });
+
+  it("strips credential headers in the Sandbox and redacts echoed credentials in live errors", async () => {
+    const mock = mockFetch({
+      status: 400,
+      body: problem(400, "validation_error", { detail: apiKey }),
+    });
+    await createClient({
+      sandbox: true,
+      headers: { "X-API-Key": apiKey, Authorization: "unused" },
+      fetch: mock.fetch,
+    }).getCredits();
+    expect(mock.calls[0]?.headers["x-api-key"]).toBeUndefined();
+    expect(mock.calls[0]?.headers.authorization).toBeUndefined();
+    const result = await createClient({
+      apiKey,
+      fetch: mock.fetch,
+    }).getCredits();
+    expect(result.error?.message).toBe("[api key]");
   });
 });

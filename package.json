@@ -1,23 +1,28 @@
 {
-  "name": "leadmagic-js",
+  "name": "leadmagic-sdk",
   "private": true,
   "scripts": {
     "build": "pnpm -F leadmagic build",
     "changeset": "changeset",
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm check:package",
     "check:package": "pnpm -F leadmagic check:package",
+    "contract:check": "node scripts/generate-contract.mjs --check",
+    "contract:generate": "node scripts/generate-contract.mjs",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "registry:build": "node scripts/build-registry.mjs",
     "release": "pnpm build && changeset publish",
     "test": "pnpm -F leadmagic test",
     "test:contract": "pnpm -F leadmagic test:contract",
+    "test:package": "node scripts/test-package.mjs",
     "typecheck": "pnpm build && pnpm -r typecheck",
     "version-packages": "changeset version"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
     "@changesets/cli": "^3.0.3",
+    "esbuild": "0.28.2",
+    "miniflare": "4.20260730.0",
     "ultracite": "8.3.1"
   },
   "packageManager": "pnpm@10.33.0",

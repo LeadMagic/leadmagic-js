@@ -10,6 +10,9 @@ import type {
   EmailValidation,
   EmailVerdict,
   FindCompanyResult,
+  FindEmailResult,
+  FundingRound,
+  GetCompanyFundingResult,
   GetCreditsResult,
   LeadMagicApiErrorCode,
   LeadMagicClientErrorCode,
@@ -21,7 +24,10 @@ import type {
 } from "../src/index";
 import {
   createClient,
+  enrichCompany,
   findCompany,
+  findEmail,
+  getCompanyFunding,
   getCredits,
   validateEmail,
 } from "../src/index";
@@ -53,11 +59,42 @@ describe("public types", () => {
     expectTypeOf(
       findCompany
     ).returns.resolves.toEqualTypeOf<FindCompanyResult>();
+    expectTypeOf(
+      enrichCompany
+    ).returns.resolves.toEqualTypeOf<FindCompanyResult>();
+    expectTypeOf(findEmail).returns.resolves.toEqualTypeOf<FindEmailResult>();
+    expectTypeOf(
+      getCompanyFunding
+    ).returns.resolves.toEqualTypeOf<GetCompanyFundingResult>();
     expectTypeOf(getCredits).returns.resolves.toEqualTypeOf<GetCreditsResult>();
     const client = createClient({ sandbox: true });
     expectTypeOf(
       client.validateEmail
     ).returns.resolves.toEqualTypeOf<ValidateEmailResult>();
+  });
+
+  it("checking found narrows the email and funding profile", () => {
+    function narrow(
+      finder: FindEmailResult,
+      funding: GetCompanyFundingResult
+    ): void {
+      if (finder.data?.found) {
+        expectTypeOf(finder.data.email).toEqualTypeOf<string>();
+      } else if (finder.data) {
+        expectTypeOf(finder.data.email).toBeNull();
+      }
+      if (funding.data?.found) {
+        expectTypeOf(
+          funding.data.funding.financialInfo.fundingHistory
+        ).toEqualTypeOf<FundingRound[]>();
+        expectTypeOf(
+          funding.data.funding.financialInfo.lastFundingRound
+        ).toEqualTypeOf<FundingRound | null>();
+      } else if (funding.data) {
+        expectTypeOf(funding.data.funding).toBeNull();
+      }
+    }
+    expectTypeOf(narrow).toBeFunction();
   });
 
   it("checking error narrows data", () => {

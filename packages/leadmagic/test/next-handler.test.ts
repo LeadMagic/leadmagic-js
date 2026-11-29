@@ -39,6 +39,18 @@ afterEach(() => {
 });
 
 describe("origin check", () => {
+  it("compares scheme and host against the route's origin", async () => {
+    const mock = mockFetch({ body: VALID_EMAIL_BODY });
+    const reply = await handlerWith(mock.fetch)(
+      post(
+        { email: "user@example.com" },
+        { origin: ORIGIN.replace("https:", "http:") }
+      )
+    );
+    expect(reply.status).toBe(403);
+    expect(mock.calls).toHaveLength(0);
+  });
+
   it("refuses other sites", async () => {
     const mock = mockFetch({ body: VALID_EMAIL_BODY });
     const res = await handlerWith(mock.fetch)(
@@ -91,6 +103,33 @@ describe("answers", () => {
       verdict: "deliverable",
       roleBased: true,
     });
+  });
+
+  it("shares a pending lookup after each caller passes admission", async () => {
+    let resolve!: (reply: Response) => void;
+    const wait = new Promise<Response>((done) => {
+      resolve = done;
+    });
+    const mock = mockFetch(() => wait);
+    const protect = vi.fn(() => true);
+    const handler = handlerWith(mock.fetch, {
+      rateLimit: { total: 1 },
+      protect,
+    });
+    const calls = [
+      handler(post({ email: "Ada@example.com" })),
+      handler(post({ email: "ada@example.com" })),
+    ];
+    await vi.waitFor(() => expect(protect).toHaveBeenCalledTimes(2));
+    resolve(Response.json(VALID_EMAIL_BODY));
+    const responses = await Promise.all(calls);
+    expect(
+      await Promise.all(responses.map((response) => response.json()))
+    ).toEqual([
+      { verdict: "deliverable", roleBased: false },
+      { verdict: "deliverable", roleBased: false },
+    ]);
+    expect(mock.calls).toHaveLength(1);
   });
 
   it("caches per email, case-insensitively", async () => {
@@ -404,6 +443,35 @@ describe("route options", () => {
 });
 
 describe("hooks", () => {
+  it("rejects an unavailable admission check before contacting the API", async () => {
+    const mock = mockFetch();
+    const handler = handlerWith(mock.fetch, {
+      protect: () => Promise.reject(new Error("internal details")),
+    });
+    const response = await handler(post({ email: "ada@example.com" }));
+    expect(response.status).toBe(503);
+    expect(await response.text()).not.toContain("internal details");
+    expect(mock.calls).toHaveLength(0);
+  });
+
+  it("accepts only JSON POST requests", async () => {
+    const mock = mockFetch();
+    const handler = handlerWith(mock.fetch);
+    const get = new Request(ORIGIN);
+    expect((await handler(get)).status).toBe(405);
+    expect(
+      (
+        await handler(
+          post(
+            { email: "ada@example.com" },
+            { origin: ORIGIN, "content-type": "application/jsonp" }
+          )
+        )
+      ).status
+    ).toBe(415);
+    expect(mock.calls).toHaveLength(0);
+  });
+
   it("protect can refuse or answer", async () => {
     const mock = mockFetch({ body: VALID_EMAIL_BODY });
     const refuse = handlerWith(mock.fetch, { protect: () => false });

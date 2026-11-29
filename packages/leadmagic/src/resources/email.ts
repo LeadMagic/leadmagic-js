@@ -1,6 +1,8 @@
-import { clientError } from "../errors";
 import type { RequestOptions, Result, TransportConfig } from "../http";
-import { send } from "../http";
+import { invalidInput, send, unexpectedResponse } from "../http";
+import { isRecord } from "./fields";
+import type { WireRequests } from "./wire";
+import { paths } from "./wire";
 
 /** What the API concluded about the mailbox. */
 export type EmailStatus = "valid" | "invalid" | "unknown";
@@ -108,22 +110,10 @@ export async function validateEmailWith(
 ): Promise<ValidateEmailResult> {
   const value = typeof email === "string" ? email.trim() : "";
   if (!value.includes("@") || value.length > MAX_EMAIL_LENGTH) {
-    return {
-      data: null,
-      error: clientError("invalid_input", "That is not an email address.", {
-        param: ["email"],
-      }),
-      meta: {
-        status: 0,
-        requestId: undefined,
-        sandbox: config.sandbox,
-        credits: { consumed: 0, remaining: undefined },
-        rateLimit: { limit: undefined, remaining: undefined, reset: undefined },
-      },
-    };
+    return invalidInput(config, "That is not an email address.", ["email"]);
   }
 
-  const body: Record<string, unknown> = { email: value };
+  const body: WireRequests["validateEmail"] = { email: value };
   if (options.includeExtendedInfo) {
     body.include_extended_info = true;
   }
@@ -137,12 +127,22 @@ export async function validateEmailWith(
   const result = await send<Record<string, unknown>>(
     config,
     "POST",
-    "/v1/people/email-validation",
+    paths.validateEmail,
     body,
     options
   );
   if (result.error) {
     return result;
   }
-  return { ...result, data: toEmailValidation(result.data) };
+  const bodyData = result.data;
+  if (
+    !isRecord(bodyData) ||
+    typeof bodyData.email !== "string" ||
+    typeof bodyData.email_status !== "string" ||
+    typeof bodyData.message !== "string" ||
+    typeof bodyData.credits_consumed !== "number"
+  ) {
+    return unexpectedResponse(result.meta);
+  }
+  return { ...result, data: toEmailValidation(bodyData) };
 }

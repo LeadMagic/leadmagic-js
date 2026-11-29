@@ -1,6 +1,9 @@
 export {
   createClient,
+  enrichCompany,
   findCompany,
+  findEmail,
+  getCompanyFunding,
   getCredits,
   type LeadMagicClient,
   type LeadMagicOptions,
@@ -36,4 +39,17 @@ export type {
   ValidateEmailOptions,
   ValidateEmailResult,
 } from "./resources/email";
+export type {
+  EmailLookup,
+  FindEmailInput,
+  FindEmailOptions,
+  FindEmailResult,
+} from "./resources/finder";
+export type {
+  CompanyFunding,
+  CompanyFundingInput,
+  CompanyFundingLookup,
+  FundingRound,
+  GetCompanyFundingResult,
+} from "./resources/funding";
 export { VERSION } from "./version";

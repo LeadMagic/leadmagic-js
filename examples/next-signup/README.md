@@ -9,13 +9,7 @@ A signup form built with [shadcn/ui](https://ui.shadcn.com) that validates the e
 
 ## Run it
 
-Create `examples/next-signup/.env.local` with your key ([create one](https://app.leadmagic.io/settings/api)):
-
-```bash
-LEADMAGIC_API_KEY=lm_live_...
-```
-
-Then, from the repository root:
+Both the form route and the server action use the keyless Sandbox. From the repository root run
 
 ```bash
 pnpm install

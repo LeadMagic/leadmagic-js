@@ -1,7 +1,7 @@
 import type { ResolvedConfig } from "./env";
 import { isBrowser } from "./env";
 import type { LeadMagicError } from "./errors";
-import { clientError, errorFromResponse } from "./errors";
+import { clientError, errorFromResponse, safeRequestId } from "./errors";
 import { VERSION } from "./version";
 
 /** Sandbox outcomes; see https://leadmagic.io/playground. */
@@ -57,16 +57,22 @@ export type Result<T> =
 export interface TransportConfig extends ResolvedConfig {
   fetch: typeof fetch;
   headers: Record<string, string>;
+  maxResponseBytes: number;
   maxRetries: number;
   timeoutMs: number;
 }
+
+type Method = "GET" | "POST" | "PATCH";
 
 const RETRY_STATUSES = new Set([429, 502, 503, 504]);
 const BASE_BACKOFF_MS = 400;
 const MAX_BACKOFF_MS = 4000;
 
-function num(value: string | null): number | undefined {
-  if (value === null || value.trim() === "") {
+function num(value: unknown): number | undefined {
+  if (
+    typeof value !== "number" &&
+    (typeof value !== "string" || !value.trim())
+  ) {
     return;
   }
   const n = Number(value);
@@ -85,22 +91,20 @@ function emptyMeta(sandbox: boolean): ResponseMeta {
 
 function metaFrom(
   response: Response,
-  sandbox: boolean,
+  config: TransportConfig,
   body: unknown
 ): ResponseMeta {
   const h = response.headers;
   const bodyCredits =
     body && typeof body === "object" && "credits_consumed" in body
-      ? Number((body as { credits_consumed: unknown }).credits_consumed)
+      ? num(body.credits_consumed)
       : undefined;
   return {
     status: response.status,
-    requestId: h.get("x-request-id") ?? undefined,
-    sandbox: sandbox || h.get("x-sandbox") === "true",
+    requestId: safeRequestId(h.get("x-request-id"), config.apiKey),
+    sandbox: config.sandbox || h.get("x-sandbox") === "true",
     credits: {
-      consumed:
-        num(h.get("x-credits-consumed")) ??
-        (Number.isFinite(bodyCredits) ? bodyCredits : undefined),
+      consumed: num(h.get("x-credits-consumed")) ?? bodyCredits,
       remaining: num(h.get("x-credits-remaining")),
     },
     rateLimit: {
@@ -127,15 +131,13 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
       resolve();
       return;
     }
-    const timer = setTimeout(resolve, ms);
-    signal.addEventListener(
-      "abort",
-      () => {
-        clearTimeout(timer);
-        resolve();
-      },
-      { once: true }
-    );
+    function finish() {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", finish);
+      resolve();
+    }
+    const timer = setTimeout(finish, ms);
+    signal.addEventListener("abort", finish, { once: true });
   });
 }
 
@@ -143,22 +145,59 @@ function backoff(
   attempt: number,
   retryAfterSeconds: number | undefined
 ): number {
-  if (retryAfterSeconds !== undefined) {
+  if (retryAfterSeconds !== undefined && retryAfterSeconds > 0) {
     return retryAfterSeconds * 1000;
   }
   const exp = Math.min(MAX_BACKOFF_MS, BASE_BACKOFF_MS * 2 ** attempt);
   return exp / 2 + Math.random() * (exp / 2);
 }
 
-async function readBody(response: Response): Promise<unknown> {
-  const raw = await response.text();
-  if (!raw) {
+const OVERSIZE = Symbol("response_too_large");
+const MAX_ERROR_BYTES = 64 * 1024;
+
+async function readBody(
+  response: Response,
+  config: TransportConfig
+): Promise<unknown> {
+  if (!response.body) {
     return;
   }
+  const limit = response.ok
+    ? config.maxResponseBytes
+    : Math.min(config.maxResponseBytes, MAX_ERROR_BYTES);
+  const reader = response.body.getReader();
+  let size = 0;
+  let raw = "";
+  const decoder = new TextDecoder();
   try {
-    return JSON.parse(raw);
+    let chunk = await reader.read();
+    while (!chunk.done) {
+      size += chunk.value.byteLength;
+      if (size > limit) {
+        void reader.cancel().catch(() => undefined);
+        return OVERSIZE;
+      }
+      raw += decoder.decode(chunk.value, { stream: true });
+      // biome-ignore lint/performance/noAwaitInLoops: Read and bound the response sequentially.
+      chunk = await reader.read();
+    }
+    raw += decoder.decode();
+  } finally {
+    reader.releaseLock();
+  }
+  try {
+    const secret = config.apiKey;
+    return JSON.parse(
+      raw,
+      !response.ok && secret
+        ? (_key, value: unknown) =>
+            typeof value === "string"
+              ? value.replaceAll(secret, "[api key]")
+              : value
+        : undefined
+    );
   } catch {
-    return raw;
+    // Empty and non-JSON replies use the HTTP status or unexpected_response.
   }
 }
 
@@ -177,6 +216,7 @@ function deadlineSignal(timeoutMs: number, signal: AbortSignal | undefined) {
   }
   return {
     signal: controller.signal,
+    connected: () => clearTimeout(timer),
     timedOut: () =>
       controller.signal.reason instanceof DOMException &&
       controller.signal.reason.name === "TimeoutError",
@@ -189,44 +229,50 @@ function deadlineSignal(timeoutMs: number, signal: AbortSignal | undefined) {
 
 function buildHeaders(
   config: TransportConfig,
-  method: "GET" | "POST",
+  path: string,
+  method: Method,
   body: unknown,
   options: RequestOptions
-): Record<string, string> {
-  const headers: Record<string, string> = {
-    accept: "application/json",
-    ...config.headers,
-  };
-  if (body !== undefined) {
-    headers["content-type"] = "application/json";
+): Headers {
+  const headers = new Headers(config.headers);
+  if (!headers.has("accept")) {
+    headers.set("accept", "application/json");
   }
-  if (config.apiKey) {
-    headers["x-api-key"] = config.apiKey;
+  if (body instanceof FormData) {
+    headers.delete("content-type");
+  } else if (body !== undefined) {
+    headers.set("content-type", "application/json");
+  }
+  if (config.sandbox) {
+    headers.delete("x-api-key");
+    headers.delete("authorization");
+    headers.delete("cookie");
+    headers.delete("proxy-authorization");
+  } else if (config.apiKey) {
+    headers.set("x-api-key", config.apiKey);
   }
   if (!isBrowser()) {
-    headers["user-agent"] = `leadmagic-js/${VERSION}`;
-    // One key for every attempt, so a retried POST is never billed twice.
-    if (method === "POST" && !config.sandbox) {
-      headers["x-idempotency-key"] = options.idempotencyKey ?? randomId();
+    headers.set("user-agent", `leadmagic-sdk/${VERSION}`);
+    if (path === "/bulk/submit" && options.idempotencyKey) {
+      headers.set("idempotency-key", options.idempotencyKey);
+    } else if (
+      method === "POST" &&
+      !config.sandbox &&
+      path !== "/bulk/submit"
+    ) {
+      headers.set("x-idempotency-key", options.idempotencyKey ?? randomId());
     }
   }
   if (config.sandbox && options.sandboxOutcome) {
-    headers["x-sandbox-outcome"] = options.sandboxOutcome;
+    headers.set("x-sandbox-outcome", options.sandboxOutcome);
   }
   return headers;
 }
 
-/** Removes the key from text that came from outside the SDK, such as a fetch error. */
-function redact(value: string, apiKey: string | undefined): string {
-  return apiKey ? value.split(apiKey).join("[api key]") : value;
-}
-
 function fetchError(
-  cause: unknown,
   timedOut: boolean,
   cancelled: boolean,
-  timeoutMs: number,
-  apiKey: string | undefined
+  timeoutMs: number
 ): LeadMagicError {
   if (timedOut) {
     return clientError(
@@ -237,107 +283,242 @@ function fetchError(
   if (cancelled) {
     return clientError("network_error", "The request was cancelled.");
   }
-  const reason = cause instanceof Error ? cause.message : String(cause);
-  return clientError(
-    "network_error",
-    `Could not reach LeadMagic: ${redact(reason, apiKey)}`
-  );
+  return clientError("network_error", "Could not reach LeadMagic.");
 }
 
-function successResult<T>(
-  status: number,
-  parsed: unknown,
-  meta: ResponseMeta
-): Result<T> {
-  if (typeof parsed === "object" && parsed !== null) {
-    return { data: parsed as T, error: null, meta };
-  }
+export function unexpectedResponse<T>(meta: ResponseMeta): Result<T> {
   return {
     data: null,
     error: clientError(
       "unexpected_response",
       "LeadMagic returned a response the SDK could not read.",
-      { status, requestId: meta.requestId }
+      { status: meta.status, requestId: meta.requestId }
     ),
     meta,
   };
 }
 
-/**
- * Sends one logical API call: one idempotency key, retries on 429/502/503/504
- * and network failures within the overall timeout, never throws.
- */
-export async function send<T>(
+export function invalidInput<T>(
   config: TransportConfig,
-  method: "GET" | "POST",
-  apiPath: string,
+  message: string,
+  param: string[]
+): Result<T> {
+  const meta = emptyMeta(config.sandbox);
+  meta.credits.consumed = 0;
+  return {
+    data: null,
+    error: clientError("invalid_input", message, { param }),
+    meta,
+  };
+}
+
+type Deadline = ReturnType<typeof deadlineSignal>;
+
+/** Read only on demand. Canceling the consumer also releases the HTTP request. */
+function streamBody(
+  body: ReadableStream<Uint8Array>,
+  deadline: Deadline
+): ReadableStream<Uint8Array> {
+  const reader = body.getReader();
+  let finished = false;
+  let abort: () => void;
+  const finish = () => {
+    finished = true;
+    deadline.signal.removeEventListener("abort", abort);
+    deadline.done();
+  };
+  return new ReadableStream(
+    {
+      start(controller) {
+        abort = () => {
+          controller.error(deadline.signal.reason);
+          finish();
+          void reader.cancel(deadline.signal.reason).catch(() => undefined);
+        };
+        deadline.signal.addEventListener("abort", abort, { once: true });
+        if (deadline.signal.aborted) {
+          abort();
+        }
+      },
+      async pull(controller) {
+        try {
+          const chunk = await reader.read();
+          if (finished) {
+            return;
+          }
+          if (chunk.done) {
+            finish();
+            controller.close();
+          } else {
+            controller.enqueue(chunk.value);
+          }
+        } catch (cause) {
+          if (!finished) {
+            finish();
+            controller.error(cause);
+          }
+        }
+      },
+      cancel(reason) {
+        finish();
+        return reader.cancel(reason);
+      },
+    },
+    { highWaterMark: 0 }
+  );
+}
+
+interface RequestSettings {
+  body: unknown;
+  config: TransportConfig;
+  method: Method;
+  options: RequestOptions;
+  path: string;
+}
+
+async function jsonResult<T>(
+  response: Response,
+  config: TransportConfig
+): Promise<Result<T>> {
+  const parsed = await readBody(response, config);
+  const meta = metaFrom(response, config, parsed);
+  if (
+    parsed === OVERSIZE &&
+    (response.status < 400 || response.status >= 500 || response.status === 429)
+  ) {
+    // A 429 can be a workspace spending limit. An unreadable reason must not trigger a retry.
+    return unexpectedResponse(meta);
+  }
+  if (!response.ok) {
+    return {
+      data: null,
+      error: errorFromResponse(
+        response.status,
+        parsed,
+        response.headers,
+        config.apiKey
+      ),
+      meta,
+    };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return unexpectedResponse(meta);
+  }
+  return { data: parsed as T, error: null, meta };
+}
+
+async function attemptRequest<T>(
+  settings: RequestSettings,
+  streaming: boolean
+): Promise<Result<T>> {
+  const { config, method, path, body, options } = settings;
+  const timeoutMs = options.timeoutMs ?? config.timeoutMs;
+  const maxRetries = options.maxRetries ?? config.maxRetries;
+  if (!Number.isSafeInteger(maxRetries) || maxRetries < 0) {
+    return invalidInput(config, "Pass a nonnegative integer retry count.", [
+      "maxRetries",
+    ]);
+  }
+  if (
+    !Number.isSafeInteger(timeoutMs) ||
+    timeoutMs < 1 ||
+    timeoutMs > 2_147_483_647
+  ) {
+    return invalidInput(
+      config,
+      "Pass a timeout between 1 and 2,147,483,647 milliseconds.",
+      ["timeoutMs"]
+    );
+  }
+  const end = Date.now() + timeoutMs;
+  const deadline = deadlineSignal(timeoutMs, options.signal);
+  let transferred = false;
+  let meta = emptyMeta(config.sandbox);
+  const failure = () => ({
+    data: null,
+    error: fetchError(deadline.timedOut(), deadline.signal.aborted, timeoutMs),
+    meta,
+  });
+  const receive = async (init: RequestInit): Promise<Result<T>> => {
+    meta = emptyMeta(config.sandbox);
+    try {
+      deadline.signal.throwIfAborted();
+      const response = await config.fetch(`${config.baseUrl}${path}`, init);
+      meta = metaFrom(response, config, undefined);
+      if (!(streaming && response.ok)) {
+        return await jsonResult<T>(response, config);
+      }
+      if (!response.body) {
+        return unexpectedResponse(meta);
+      }
+      deadline.connected();
+      const stream = streamBody(response.body, deadline);
+      transferred = true;
+      return { data: stream as T, error: null, meta };
+    } catch {
+      return failure();
+    }
+  };
+  try {
+    const init: RequestInit = {
+      method,
+      headers: buildHeaders(config, path, method, body, options),
+      body: body instanceof FormData ? body : JSON.stringify(body),
+      signal: deadline.signal,
+      redirect: config.sandbox ? "follow" : "manual",
+      credentials: "omit",
+    };
+    for (let attempt = 0; ; attempt += 1) {
+      // biome-ignore lint/performance/noAwaitInLoops: retries run sequentially within a single deadline.
+      const result = await receive(init);
+      const { error } = result;
+      if (
+        !error?.retryable ||
+        error.code === "unexpected_response" ||
+        attempt >= maxRetries ||
+        deadline.signal.aborted
+      ) {
+        return result;
+      }
+      if (error.code !== "network_error" && !RETRY_STATUSES.has(error.status)) {
+        return result;
+      }
+      const wait = backoff(attempt, error.retryAfter);
+      if (Date.now() + wait >= end) {
+        return result;
+      }
+      await sleep(wait, deadline.signal);
+    }
+  } catch {
+    return failure();
+  } finally {
+    if (!transferred) {
+      deadline.done();
+    }
+  }
+}
+
+/** Return one JSON object using the same idempotency key for each attempt. */
+export function send<T>(
+  config: TransportConfig,
+  method: Method,
+  path: string,
   body: unknown,
   options: RequestOptions = {}
 ): Promise<Result<T>> {
-  const timeoutMs = options.timeoutMs ?? config.timeoutMs;
-  const maxRetries = Math.max(0, options.maxRetries ?? config.maxRetries);
-  const started = Date.now();
-  const deadline = deadlineSignal(timeoutMs, options.signal);
+  return attemptRequest<T>({ config, method, path, body, options }, false);
+}
 
-  const headers = buildHeaders(config, method, body, options);
-  const url = `${config.baseUrl}${apiPath}`;
-  const payload = body === undefined ? undefined : JSON.stringify(body);
-
-  const failed = (
-    error: LeadMagicError,
-    meta: ResponseMeta = emptyMeta(config.sandbox)
-  ): Result<T> => ({ data: null, error, meta });
-  const canRetry = (attempt: number, wait: number) =>
-    attempt < maxRetries && Date.now() - started + wait < timeoutMs;
-
-  try {
-    for (let attempt = 0; ; attempt += 1) {
-      let response: Response;
-      try {
-        // biome-ignore lint/performance/noAwaitInLoops: retries must run one after another.
-        response = await config.fetch(url, {
-          method,
-          headers,
-          body: payload,
-          signal: deadline.signal,
-          // The API never redirects. Following one would forward the key to
-          // wherever it points, so a redirect comes back as an error instead.
-          redirect: config.apiKey ? "manual" : "follow",
-        });
-      } catch (cause) {
-        const wait = backoff(attempt, undefined);
-        const timedOut = deadline.timedOut();
-        const cancelled = options.signal?.aborted === true;
-        if (timedOut || cancelled || !canRetry(attempt, wait)) {
-          return failed(
-            fetchError(cause, timedOut, cancelled, timeoutMs, config.apiKey)
-          );
-        }
-        await sleep(wait, deadline.signal);
-        continue;
-      }
-
-      const parsed = await readBody(response);
-      const meta = metaFrom(response, config.sandbox, parsed);
-      if (response.ok) {
-        return successResult<T>(response.status, parsed, meta);
-      }
-
-      const error = errorFromResponse(
-        response.status,
-        parsed,
-        response.headers
-      );
-      const wait = backoff(attempt, error.retryAfter);
-      if (!(RETRY_STATUSES.has(response.status) && canRetry(attempt, wait))) {
-        return failed(error, meta);
-      }
-      await sleep(wait, deadline.signal);
-      if (deadline.signal.aborted) {
-        return failed(error, meta);
-      }
-    }
-  } finally {
-    deadline.done();
-  }
+/** The timeout covers opening the stream. The caller signal applies until close. */
+export function openStream(
+  config: TransportConfig,
+  method: Method,
+  path: string,
+  body: unknown,
+  options: RequestOptions = {}
+): Promise<Result<ReadableStream<Uint8Array>>> {
+  return attemptRequest<ReadableStream<Uint8Array>>(
+    { config, method, path, body, options },
+    true
+  );
 }

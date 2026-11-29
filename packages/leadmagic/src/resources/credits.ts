@@ -1,5 +1,7 @@
 import type { RequestOptions, Result, TransportConfig } from "../http";
-import { send } from "../http";
+import { send, unexpectedResponse } from "../http";
+
+import { isRecord } from "./fields";
 
 export interface Credits {
   /** Credits you can spend now. */
@@ -13,23 +15,14 @@ export interface Credits {
 /** What `getCredits` resolves to. Check `error` and `data` narrows to {@link Credits}. */
 export type GetCreditsResult = Result<Credits>;
 
-function n(value: unknown): number | undefined {
-  const v = Number(value);
-  return value !== null && value !== undefined && Number.isFinite(v)
-    ? v
-    : undefined;
-}
-
-export function toCredits(body: Record<string, unknown>): Credits {
-  return {
-    available:
-      n(body.credits_available) ??
-      n(body.available_credits) ??
-      n(body.credits) ??
-      0,
-    frozen: body.is_frozen === true,
-    raw: body,
-  };
+function balance(value: unknown): number | undefined {
+  if (
+    !(typeof value === "number" || (typeof value === "string" && value.trim()))
+  ) {
+    return;
+  }
+  const amount = Number(value);
+  return Number.isFinite(amount) ? amount : undefined;
 }
 
 /** `GET /v1/credits`. Free. */
@@ -47,5 +40,19 @@ export async function getCreditsWith(
   if (result.error) {
     return result;
   }
-  return { ...result, data: toCredits(result.data) };
+  const raw = result.data;
+  if (!isRecord(raw)) {
+    return unexpectedResponse(result.meta);
+  }
+  const available =
+    balance(raw.credits_available) ??
+    balance(raw.available_credits) ??
+    balance(raw.credits);
+  if (available === undefined) {
+    return unexpectedResponse(result.meta);
+  }
+  return {
+    ...result,
+    data: { available, frozen: raw.is_frozen === true, raw },
+  };
 }
