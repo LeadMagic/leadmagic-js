@@ -36,4 +36,12 @@ Merge the version pull request that GitHub Actions opens when changesets reach `
 
 To start the workflow manually, run `pnpm release` with an authenticated GitHub CLI. It dispatches the workflow on `main`. To retry a failed job, select **Re-run failed jobs** on the existing run.
 
+To allow a package maintainer’s npm token as a fallback for one run, store it as the `NPM_TOKEN` secret in the `npm` GitHub deployment environment and run:
+
+```sh
+gh workflow run release.yml --repo LeadMagic/leadmagic-sdk --ref main -f use_npm_token=true
+```
+
+The staging step checks the token’s npm account, then stages the verified tarball with provenance. The account needs write access to `leadmagic`. Pushes and standard manual runs use trusted publishing.
+
 If npm rejects staging with `E401`, a maintainer of the `leadmagic` npm package can check **Settings → Trusted publishing**. The stage-only GitHub Actions connection uses organization `LeadMagic`, repository `leadmagic-sdk`, workflow filename `release.yml`, and environment `npm`. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)

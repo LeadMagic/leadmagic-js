@@ -1,7 +1,7 @@
 name: Release
 
 # On main: pending changesets open or refresh the version PR. Merging that PR
-# stages the new version on npm with trusted publishing (OIDC, no token) and
+# stages the new version on npm with trusted publishing (OIDC) and
 # provenance, then tags it. A staged version is not installable: a maintainer
 # reviews it on npmjs.com (Staged Packages) and approves it with 2FA.
 #
@@ -13,6 +13,11 @@ on:
   push:
     branches: [ main ]
   workflow_dispatch:
+    inputs:
+      use_npm_token:
+        description: Allow the npm environment token as a fallback for staging
+        type: boolean
+        default: false
 
 concurrency:
   group: release
@@ -163,9 +168,15 @@ jobs:
             exit 1
           fi
       - name: Stage
-        # The leading ./ matters: without it npm reads "pack/x.tgz" as a
-        # GitHub "user/repo" shorthand and tries to clone it.
-        run: npm stage publish ./pack/*.tgz --provenance --access public --ignore-scripts
+        env:
+          USE_NPM_TOKEN: ${{ inputs.use_npm_token || false }}
+          NODE_AUTH_TOKEN: ${{ inputs.use_npm_token && secrets.NPM_TOKEN || '' }}
+        run: |
+          if [[ "$USE_NPM_TOKEN" == "true" ]]; then
+            : "${NODE_AUTH_TOKEN:?Set NPM_TOKEN in the npm deployment environment}"
+            npm whoami --registry=https://registry.npmjs.org
+          fi
+          npm stage publish ./pack/*.tgz --provenance --access public --ignore-scripts
   tag:
     name: Tag staged version
     needs: [ plan, publish ]
