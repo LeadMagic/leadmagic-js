@@ -8,14 +8,14 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const sdk = join(root, "packages/leadmagic");
-const [manager = "npm", runtime = "node"] = process.argv.slice(2);
+const [manager = "npm", runtime = "node", artifact] = process.argv.slice(2);
 const installs = {
   npm: ["install", "--ignore-scripts", "--no-audit", "--no-fund"],
   pnpm: ["install", "--ignore-scripts", "--no-frozen-lockfile"],
@@ -29,7 +29,7 @@ if (
   )
 ) {
   throw new Error(
-    "Usage: test-package.mjs <npm|pnpm|yarn|bun> <node|bun|deno|workerd>"
+    "Usage: test-package.mjs <npm|pnpm|yarn|bun> <node|bun|deno|workerd> [tarball]"
   );
 }
 
@@ -38,7 +38,11 @@ const run = (program, args, cwd = workspace) =>
   execFileSync(program, args, { cwd, stdio: "inherit" });
 
 try {
-  run("pnpm", ["pack", "--pack-destination", workspace], sdk);
+  if (artifact) {
+    await copyFile(resolve(artifact), join(workspace, "leadmagic.tgz"));
+  } else {
+    run("pnpm", ["pack", "--pack-destination", workspace], sdk);
+  }
   const tarball = (await readdir(workspace)).find((file) =>
     file.endsWith(".tgz")
   );
@@ -61,6 +65,16 @@ try {
     throw new Error("The packed SDK must carry the repository MIT license.");
   }
   if (manager === "npm" && runtime === "node") {
+    const skillPath = "skills/leadmagic-sdk/SKILL.md";
+    const installedSkill = await readFile(
+      join(workspace, "node_modules/leadmagic/dist", skillPath),
+      "utf8"
+    );
+    if (installedSkill !== (await readFile(join(root, skillPath), "utf8"))) {
+      throw new Error(
+        "The installed integration skill differs from its source."
+      );
+    }
     await copyFile(
       new URL("./fixtures/consumer.ts", import.meta.url),
       join(workspace, "consumer.ts")

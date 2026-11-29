@@ -124,6 +124,8 @@ jobs:
       - name: Pack
         working-directory: packages/leadmagic
         run: pnpm pack --pack-destination "$RUNNER_TEMP/pack"
+      - name: Verify a clean install of the release tarball
+        run: node scripts/test-package.mjs npm node "$RUNNER_TEMP"/pack/*.tgz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package
@@ -140,7 +142,7 @@ jobs:
     # to the main branch in the repository settings.
     environment: npm
     permissions:
-      contents: write # push the version tag
+      contents: read
       id-token: write # npm trusted publishing and provenance
     steps:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -164,13 +166,28 @@ jobs:
         # The leading ./ matters: without it npm reads "pack/x.tgz" as a
         # GitHub "user/repo" shorthand and tries to clone it.
         run: npm stage publish ./pack/*.tgz --provenance --access public --ignore-scripts
-      - name: Tag
+  tag:
+    name: Tag staged version
+    needs: [ plan, publish ]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: write
+    steps:
+      - name: Record the commit accepted by npm
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/git/refs" \
-            -f "ref=refs/tags/leadmagic@$VERSION" -f "sha=$GITHUB_SHA"
+          tag="tags/leadmagic@$VERSION"
+          if ! gh api "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f "ref=refs/$tag" -f "sha=$GITHUB_SHA" --silent; then
+            existing=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/$tag" --jq '.object.sha')
+            if [[ "$existing" != "$GITHUB_SHA" ]]; then
+              echo "::error::The existing release tag points to a different commit."
+              exit 1
+            fi
+          fi
           {
             echo "Staged leadmagic@$VERSION."
             echo "Approve it on npmjs.com under Staged Packages to release it."

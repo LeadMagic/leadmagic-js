@@ -58,6 +58,7 @@ export type BulkStreamMessage =
 
 const num = (value: unknown): number =>
   typeof value === "number" && Number.isFinite(value) ? value : 0;
+const DEFAULT_CLOSE_REASON = { end: "ended", kill: "upstream_error" } as const;
 
 /** One stream frame as a message, or null for frames to skip. */
 export function toStreamMessage(
@@ -79,7 +80,8 @@ export function toStreamMessage(
     return {
       type: "closed",
       jobId,
-      reason: typeof d.reason === "string" ? d.reason : "upstream_error",
+      reason:
+        typeof d.reason === "string" ? d.reason : DEFAULT_CLOSE_REASON[event],
     };
   }
   if (d.type === "progress" || d.type === "error") {

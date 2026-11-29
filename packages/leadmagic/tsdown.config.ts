@@ -22,6 +22,10 @@ export default defineConfig({
   fixedExtension: false,
   dts: true,
   clean: true,
+  copy: {
+    from: "../../skills/leadmagic-sdk/SKILL.md",
+    to: "dist/skills/leadmagic-sdk",
+  },
   sourcemap: false,
   deps: { neverBundle: ["react", "zod"] },
   // The hook must stay a client module when imported from a Server Component tree.

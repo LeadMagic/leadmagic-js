@@ -8,21 +8,25 @@ const cases = [
     "email_validation",
     { email: "ada@example.com" },
     { email: "ada@example.com" },
+    "verdict",
   ],
   [
     "email_finder",
     { fullName: "Ada Example", domain: "example.com" },
     { full_name: "Ada Example", domain: "example.com" },
+    "email",
   ],
   [
     "company_finder",
     { domain: "example.com" },
     { company_domain: "example.com" },
+    "company",
   ],
   [
     "company_funding",
     { domain: "example.com" },
     { company_domain: "example.com" },
+    "funding",
   ],
 ];
 
@@ -39,8 +43,10 @@ async function post(body, status) {
   return result;
 }
 
-async function lifecycle([product, input, row]) {
-  await post({ product, action: "lookup", input }, 200);
+async function lifecycle([product, input, row, resultField]) {
+  const lookup = await post({ product, action: "lookup", input }, 200);
+  assert.ok(Object.hasOwn(lookup.data, resultField), `${product} lookup shape`);
+  assert.equal(lookup.meta.credits.consumed, 0);
   const preview = await post({ product, action: "preview", rows: [row] }, 200);
   assert.ok(
     Array.isArray(preview.data.previewRows) ||
@@ -59,6 +65,7 @@ async function lifecycle([product, input, row]) {
     assert.equal(response.status, 200);
     const result = await response.json();
     assert.equal(result.meta.sandbox, true);
+    assert.equal(result.data.jobId, accepted.data.jobId);
     state = result.data.status;
     if (["completed", "failed", "canceled"].includes(state)) {
       break;

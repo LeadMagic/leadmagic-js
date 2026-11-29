@@ -8,6 +8,8 @@
   
   Harden server-side credential handling, form limits, webhook verification, and queue recovery. The package includes the MIT license and the repository includes tested HTTP examples for nine additional languages.
 
+- Include a project-local integration skill for coding agents. Handle interrupted or normally closed bulk progress streams and exercise all four lookup methods from the packed SDK.
+
 ## 0.2.1
 
 ### Patch Changes

@@ -5,9 +5,13 @@
 
 Find and validate work emails, enrich company profiles, and retrieve funding rounds. Run one lookup from your server or submit a dataset to the Bulk Queue.
 
+Use version 0.4.0 or later for all four lookups and the Bulk Queue.
+
 ```sh
-npm install leadmagic
+npm install "leadmagic@^0.4.0"
 ```
+
+If npm reports `ETARGET`, check `npm view leadmagic version`. You can run the examples from this checkout with the [contributor setup](CONTRIBUTING.md#set-up).
 
 ```ts
 import { createClient } from "leadmagic";
@@ -52,6 +56,7 @@ Each method is available on the client and as a named import. `findCompany` rema
 
 ## Run the examples
 
+- [Coding agents](docs/coding-agents.md) · Give your agent a project-local skill for adding the SDK to an existing application.
 - [Vercel playground](examples/vercel) · Try all four lookups, submit a sandbox job, and download its results. Includes Vercel Connect setup.
 - [Bulk Queue guide](docs/bulk.md) · Submit one job, save its ID and recover results after a restart.
 - [Framework and runtime guide](docs/frameworks.md) · Choose a server boundary, package manager and client integration.
