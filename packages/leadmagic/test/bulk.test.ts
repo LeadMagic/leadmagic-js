@@ -172,7 +172,8 @@ describe("bulk queue", () => {
       {
         status: 409,
         body: {
-          error: { code: "idempotency_in_progress", context: { jobId } },
+          code: "idempotency_in_progress",
+          context: { jobId },
         },
       }
     );
