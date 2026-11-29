@@ -1,7 +1,7 @@
 # LeadMagic SDK for JavaScript and TypeScript
 
 [![npm](https://img.shields.io/npm/v/leadmagic)](https://www.npmjs.com/package/leadmagic)
-[![CI](https://github.com/LeadMagic/leadmagic-js/actions/workflows/ci.yml/badge.svg)](https://github.com/LeadMagic/leadmagic-js/actions/workflows/ci.yml)
+[![CI](https://github.com/LeadMagic/leadmagic-sdk/actions/workflows/ci.yml/badge.svg)](https://github.com/LeadMagic/leadmagic-sdk/actions/workflows/ci.yml)
 
 Find and validate work emails, enrich company profiles, and retrieve funding rounds. Run one lookup from your server or submit a dataset to the Bulk Queue.
 
@@ -55,6 +55,7 @@ Each method is available on the client and as a named import. `findCompany` rema
 - [Vercel playground](examples/vercel) · Try all four lookups, submit a sandbox job, and download its results. Includes Vercel Connect setup.
 - [Bulk Queue guide](docs/bulk.md) · Submit one job, save its ID and recover results after a restart.
 - [Framework and runtime guide](docs/frameworks.md) · Choose a server boundary, package manager and client integration.
+- [Examples in nine other languages](examples/languages) · Run the four HTTP lookups and a complete bulk job in Python, Go, Java, C#, PHP, Ruby, Rust, Swift or Kotlin.
 - [Next.js signup form](examples/next-signup) · Use a React hook or the installable shadcn email field.
 - [SDK reference and result types](packages/leadmagic/README.md) · Handle misses, errors and credits.
 

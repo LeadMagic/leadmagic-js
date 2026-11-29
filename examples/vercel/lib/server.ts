@@ -8,6 +8,7 @@ import { createBulkClient } from "leadmagic/bulk";
 import { completionConfig } from "./completions";
 import type { Product } from "./products";
 import { isProduct } from "./products";
+import { readRequestBytes } from "./request-body";
 
 type Mode = "sandbox" | "operator";
 const MAX_ROWS = 10;
@@ -73,10 +74,15 @@ function jobReceipt(jobId: string, secret: string) {
 
 function wireResult<T>(result: Result<T>) {
   if (result.error) {
-    const { code, kind, message } = result.error;
+    const { code, kind } = result.error;
     const { status } = result.meta;
     return json(
-      { error: message, kind, code, meta: result.meta },
+      {
+        error: "LeadMagic could not complete the request.",
+        kind,
+        code,
+        meta: result.meta,
+      },
       status >= 400 && status <= 599 ? status : 502
     );
   }
@@ -164,9 +170,10 @@ function readRows(product: Product, value: unknown): InputRow[] | null {
 async function submit(
   product: Product,
   value: unknown,
-  options: LeadMagicOptions,
+  mode: Mode,
   secret: string,
-  preview: boolean
+  preview: boolean,
+  signal: AbortSignal
 ) {
   const rows = readRows(product, value);
   if (!rows) {
@@ -175,10 +182,11 @@ async function submit(
       400
     );
   }
+  const options = await clientOptions(mode);
   const bulk = createBulkClient(options);
   const input = { product, rows };
   if (preview) {
-    const result = await bulk.validate(input);
+    const result = await bulk.validate(input, { signal });
     if (options.sandbox && result.error?.code === "unexpected_response") {
       return json({
         data: {
@@ -189,10 +197,17 @@ async function submit(
         meta: { sandbox: true },
       });
     }
-    return wireResult(result);
+    if (result.error) {
+      return wireResult(result);
+    }
+    const { headers, previewRows, warnings, totalRows } = result.data;
+    return json({
+      data: { headers, previewRows, warnings, totalRows },
+      meta: result.meta,
+    });
   }
   const callback = secret ? completionConfig()?.callback : undefined;
-  const result = await bulk.submit({ ...input, callback });
+  const result = await bulk.submit({ ...input, callback }, { signal });
   if (result.error) {
     return wireResult(result);
   }
@@ -209,33 +224,23 @@ async function submit(
   );
 }
 
-async function readBody(request: Request): Promise<unknown> {
-  const reader = request.body?.getReader();
-  if (!reader) {
-    return null;
+async function readJson(request: Request): Promise<unknown> {
+  const bytes = await readRequestBytes(request, MAX_BYTES);
+  if (bytes instanceof Response) {
+    return json(
+      {
+        error:
+          bytes.status === 413
+            ? "Send at most 16 KiB."
+            : "Could not read the request body.",
+      },
+      bytes.status
+    );
   }
-  const decoder = new TextDecoder();
-  let body = "";
-  let size = 0;
   try {
-    while (size <= MAX_BYTES) {
-      // biome-ignore lint/performance/noAwaitInLoops: Stream reads are ordered.
-      const { done, value } = await reader.read();
-      if (done) {
-        break;
-      }
-      size += value.byteLength;
-      if (size > MAX_BYTES) {
-        await reader.cancel();
-        return null;
-      }
-      body += decoder.decode(value, { stream: true });
-    }
-    return JSON.parse(body + decoder.decode());
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   } catch {
     return null;
-  } finally {
-    reader.releaseLock();
   }
 }
 
@@ -262,11 +267,7 @@ const statusFields = [
   "completed_at",
 ] as const;
 
-async function readJob(
-  request: Request,
-  options: LeadMagicOptions,
-  secret: string
-) {
+async function readJob(request: Request, mode: Mode, secret: string) {
   const url = new URL(request.url);
   const jobId = url.searchParams.get("jobId") ?? "";
   if (!JOB_ID.test(jobId)) {
@@ -281,7 +282,7 @@ async function readJob(
   ) {
     return json({ error: "Invalid job receipt." }, 403);
   }
-  const bulk = createBulkClient(options);
+  const bulk = createBulkClient(await clientOptions(mode));
   if (url.searchParams.get("format") === "csv") {
     const result = await bulk.download(jobId, { signal: request.signal });
     if (result.error) {
@@ -314,14 +315,22 @@ export async function handle(request: Request, mode: Mode): Promise<Response> {
     return secret;
   }
   try {
-    const options = await clientOptions(mode);
     if (request.method === "GET") {
-      return await readJob(request, options, secret);
+      return await readJob(request, mode, secret);
     }
-    if (!request.headers.get("content-type")?.startsWith("application/json")) {
+    if (
+      request.headers
+        .get("content-type")
+        ?.split(";", 1)[0]
+        ?.trim()
+        .toLowerCase() !== "application/json"
+    ) {
       return json({ error: "Send application/json." }, 415);
     }
-    const body = await readBody(request);
+    const body = await readJson(request);
+    if (body instanceof Response) {
+      return body;
+    }
     if (!(object(body) && isProduct(body.product))) {
       return json(
         { error: "Choose a product and send a JSON request up to 16 KiB." },
@@ -329,15 +338,21 @@ export async function handle(request: Request, mode: Mode): Promise<Response> {
       );
     }
     if (body.action === "lookup" && object(body.input)) {
-      return await lookup(body.product, body.input, options, request.signal);
+      return await lookup(
+        body.product,
+        body.input,
+        await clientOptions(mode),
+        request.signal
+      );
     }
     if (body.action === "submit" || body.action === "preview") {
       return await submit(
         body.product,
         body.rows,
-        options,
+        mode,
         secret,
-        body.action === "preview"
+        body.action === "preview",
+        request.signal
       );
     }
     return json({ error: "Choose lookup, preview or submit." }, 400);

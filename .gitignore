@@ -10,3 +10,9 @@ coverage
 next-env.d.ts
 *.tsbuildinfo
 .vercel
+
+# Native language example builds
+examples/languages/*/target/
+examples/languages/csharp/bin/
+examples/languages/csharp/obj/
+__pycache__/

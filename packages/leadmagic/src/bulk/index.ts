@@ -49,7 +49,9 @@ const IDEMPOTENCY_KEY = /^[!-~]{1,200}$/u;
 type Body = Record<string, unknown>;
 type Guard = (body: Body) => boolean;
 const hasJob = (d: Body) =>
-  typeof d.job_id === "string" && typeof d.status === "string";
+  typeof d.job_id === "string" &&
+  validJobId(d.job_id) &&
+  typeof d.status === "string";
 const hasSubmission = (d: Body) =>
   typeof d.jobId === "string" &&
   validJobId(d.jobId) &&
@@ -85,9 +87,9 @@ function delay(ms: number, signal?: AbortSignal): Promise<void> {
 
 /** Server-side operations for one product per queue job. All writes run once. */
 export class BulkClient {
-  private readonly config: TransportConfig;
+  readonly #config: TransportConfig;
   constructor(options: LeadMagicOptions = {}) {
-    this.config = createTransport(options);
+    this.#config = createTransport(options);
   }
   private async request<T>(
     method: "GET" | "POST" | "PATCH",
@@ -96,7 +98,7 @@ export class BulkClient {
     guard: Guard,
     options?: RequestOptions
   ): Promise<Result<T>> {
-    const result = await send<Body>(this.config, method, path, body, options);
+    const result = await send<Body>(this.#config, method, path, body, options);
     if (result.error) {
       return result;
     }
@@ -111,7 +113,7 @@ export class BulkClient {
   ): Promise<Result<T>> {
     if (!validJobId(id)) {
       return Promise.resolve(
-        invalidInput(this.config, "Pass a job ID.", ["jobId"])
+        invalidInput(this.#config, "Pass a job ID.", ["jobId"])
       );
     }
     return run(`/bulk/jobs/${id}`);
@@ -151,7 +153,7 @@ export class BulkClient {
   ): Promise<Result<BulkValidation>> {
     const issue = submissionProblem(input);
     if (issue) {
-      return Promise.resolve(invalidInput(this.config, issue, ["input"]));
+      return Promise.resolve(invalidInput(this.#config, issue, ["input"]));
     }
     return this.request(
       "POST",
@@ -171,7 +173,7 @@ export class BulkClient {
         !IDEMPOTENCY_KEY.test(options.idempotencyKey)
       ) {
         return invalidInput(
-          this.config,
+          this.#config,
           "Pass 1–200 visible ASCII characters without spaces for idempotencyKey.",
           ["idempotencyKey"]
         );
@@ -222,7 +224,7 @@ export class BulkClient {
   ): Promise<Result<BulkSubmission<P>>> {
     const issue = submissionProblem(input);
     if (issue) {
-      return Promise.resolve(invalidInput(this.config, issue, ["input"]));
+      return Promise.resolve(invalidInput(this.#config, issue, ["input"]));
     }
     return this.submitOnce(input, options);
   }
@@ -233,7 +235,7 @@ export class BulkClient {
   ): Promise<Result<BulkSubmission<P>>> {
     const issue = submissionProblem(input, true);
     if (issue) {
-      return Promise.resolve(invalidInput(this.config, issue, ["input"]));
+      return Promise.resolve(invalidInput(this.#config, issue, ["input"]));
     }
     const { file, ...metadata } = input;
     const form = new FormData();
@@ -252,7 +254,7 @@ export class BulkClient {
     if (!validPage(input, 10_000, 200)) {
       return Promise.resolve(
         invalidInput(
-          this.config,
+          this.#config,
           "Pass a limit of 1–200 and an offset of 0–10,000.",
           ["limit", "offset"]
         )
@@ -275,7 +277,13 @@ export class BulkClient {
   }
   get(jobId: string, options?: RequestOptions): Promise<Result<BulkJob>> {
     return this.forJob(jobId, (path) =>
-      this.request("GET", path, undefined, hasJob, options)
+      this.request(
+        "GET",
+        path,
+        undefined,
+        (d) => hasJob(d) && d.job_id === jobId,
+        options
+      )
     );
   }
   async wait(
@@ -291,7 +299,7 @@ export class BulkClient {
       )
     ) {
       return invalidInput(
-        this.config,
+        this.#config,
         "Pass positive integer timeoutMs and pollIntervalMs values.",
         ["timeoutMs", "pollIntervalMs"]
       );
@@ -303,7 +311,7 @@ export class BulkClient {
       result = await this.get(jobId, {
         signal: options.signal,
         timeoutMs: Math.min(
-          this.config.timeoutMs,
+          this.#config.timeoutMs,
           Math.max(1, deadline - Date.now())
         ),
       });
@@ -346,7 +354,7 @@ export class BulkClient {
     if (!validPage(input, 1_000_000, 1000)) {
       return Promise.resolve(
         invalidInput(
-          this.config,
+          this.#config,
           "Pass a limit of 1–1000 and an offset of 0–1,000,000.",
           ["limit", "offset"]
         )
@@ -413,7 +421,7 @@ export class BulkClient {
   ): Promise<Result<BulkRows<BulkFailedRow>>> {
     if (!validPage(input, 1_000_000, 1000)) {
       return Promise.resolve(
-        invalidInput(this.config, "Pass a valid page limit and offset.", [
+        invalidInput(this.#config, "Pass a valid page limit and offset.", [
           "limit",
           "offset",
         ])
@@ -436,7 +444,7 @@ export class BulkClient {
   ): Promise<Result<{ events: BulkEvent[]; limit: number }>> {
     if (!validPage(input, 0, 2000)) {
       return Promise.resolve(
-        invalidInput(this.config, "Pass an event limit of 1–2000.", ["limit"])
+        invalidInput(this.#config, "Pass an event limit of 1–2000.", ["limit"])
       );
     }
     return this.forJob(jobId, (path) =>
@@ -463,7 +471,7 @@ export class BulkClient {
     options?: RequestOptions
   ): Promise<Result<ReadableStream<Uint8Array>>> {
     return openStream(
-      { ...this.config, headers: { ...this.config.headers, accept } },
+      { ...this.#config, headers: { ...this.#config.headers, accept } },
       "GET",
       path,
       undefined,
@@ -502,7 +510,7 @@ export class BulkClient {
     options?: RequestOptions
   ): Promise<Result<{ jobId: string; status: "canceled" }>> {
     if (!validJobId(jobId)) {
-      return invalidInput(this.config, "Pass a job ID.", ["jobId"]);
+      return invalidInput(this.#config, "Pass a job ID.", ["jobId"]);
     }
     const unsupported = await this.requireFeature(
       "atomicJobCancellation",
@@ -568,7 +576,7 @@ export class BulkClient {
     ) {
       return Promise.resolve(
         invalidInput(
-          this.config,
+          this.#config,
           "Pass a restart mode and its required starting position.",
           ["mode"]
         )
@@ -591,7 +599,7 @@ export class BulkClient {
   ): Promise<Result<{ jobId: string; priority: number }>> {
     if (!integerIn(priority, -1000, 1000)) {
       return Promise.resolve(
-        invalidInput(this.config, "Pass a priority between -1000 and 1000.", [
+        invalidInput(this.#config, "Pass a priority between -1000 and 1000.", [
           "priority",
         ])
       );

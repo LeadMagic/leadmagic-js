@@ -1,5 +1,9 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
-import type { BulkJobId, BulkProductOutputs } from "../src/bulk";
+import type {
+  BulkJobId,
+  BulkProductOutputs,
+  BulkStreamMessage,
+} from "../src/bulk";
 import { createBulkClient } from "../src/bulk";
 import { mockFetch } from "./helpers";
 
@@ -8,6 +12,70 @@ const accepted = { jobId, status: "uploaded", totalRows: 1 };
 const makeClient = (fetch: typeof globalThis.fetch) =>
   createBulkClient({ apiKey: "test_key", fetch });
 describe("bulk queue", () => {
+  it("keeps server credentials out of a serialized client", () => {
+    const client = createBulkClient({
+      apiKey: "fixture_key",
+      headers: { authorization: "fixture_header" },
+    });
+    expect(JSON.stringify(client)).toBe("{}");
+  });
+
+  it("requires the requested snapshot ID and credential-free remote URLs", async () => {
+    const mock = mockFetch({
+      body: { job_id: "different-job", status: "running" },
+    });
+    const client = makeClient(mock.fetch);
+    expect((await client.get(jobId)).error?.code).toBe("unexpected_response");
+    const input = {
+      product: "company_finder" as const,
+      rows: [{ company_domain: "example.com" }],
+    };
+    const url = "https://reader@example.com/input.csv";
+    expect(
+      (await client.validate({ ...input, callback: { url } })).error?.code
+    ).toBe("invalid_input");
+    expect(
+      (await client.submit({ product: input.product, fileUrl: url })).error
+        ?.code
+    ).toBe("invalid_input");
+    expect(mock.calls).toHaveLength(1);
+  });
+
+  it("discards other jobs' frames, preserves mixed line endings and bounds an unfinished frame", async () => {
+    const frame = (id: string) =>
+      `data: ${JSON.stringify({ job_id: id, status: "completed", total_rows: 1 })}`;
+    const chunks = [`${frame("other")}\r`, "\n\n", `${frame(jobId)}\r`, "\r"];
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const chunk of chunks) {
+          controller.enqueue(new TextEncoder().encode(chunk));
+        }
+        controller.close();
+      },
+    });
+    const mock = mockFetch(() => new Response(stream));
+    const messages: BulkStreamMessage[] = [];
+    for await (const message of makeClient(mock.fetch).stream(jobId)) {
+      messages.push(message);
+    }
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toMatchObject({ type: "progress", jobId });
+    let cancelled = false;
+    const overLimit = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(2 * 1024 * 1024 + 1).fill(65));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const bigMock = mockFetch(() => new Response(overLimit));
+    await expect(
+      makeClient(bigMock.fetch).stream(jobId).next()
+    ).rejects.toThrow(/2 MiB/u);
+    expect(cancelled).toBe(true);
+  });
+
   it.each([
     { product: "email_validation", rows: [{ email: "person@example.com" }] },
     {

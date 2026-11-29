@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { send } from "@vercel/queue";
 import type { BulkCallback } from "leadmagic/bulk";
-import { verifyWebhook, WEBHOOK_SIGNATURE_HEADER } from "leadmagic/webhooks";
+import { verifiedDelivery } from "./verified-delivery";
 
 export interface Completion {
   jobId: string;
@@ -53,16 +53,9 @@ export async function receiveCompletion(
   config: { secret: string; workspaceId: string },
   publish = publishCompletion
 ): Promise<Response> {
-  if (!request.headers.has(WEBHOOK_SIGNATURE_HEADER)) {
-    return new Response(null, { status: 401 });
-  }
-  const event = await verifyWebhook({
-    body: await request.arrayBuffer(),
-    headers: request.headers,
-    secret: config.secret,
-  });
-  if (!event) {
-    return new Response(null, { status: 401 });
+  const event = await verifiedDelivery(request, config.secret);
+  if (event instanceof Response) {
+    return event;
   }
   if ("jobId" in event && event.event === "job.completed") {
     if (typeof event.jobId !== "string" || !event.jobId.trim()) {

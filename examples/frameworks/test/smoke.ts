@@ -142,6 +142,43 @@ try {
     [...effects],
     [JSON.stringify({ workspaceId: "example-workspace", jobId: "example-job" })]
   );
+  const completionRoutes = [
+    callback,
+    (incoming: Request) => receiveCompletion(incoming, webhookConfig, queue),
+  ];
+  for (const route of completionRoutes) {
+    const bytes = new TextEncoder().encode(body);
+    const chunked = new Request("http://localhost/webhook", {
+      method: "POST",
+      headers: { "x-leadmagic-signature": signature },
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(bytes.subarray(0, 10));
+          controller.enqueue(bytes.subarray(10));
+          controller.close();
+        },
+      }),
+      duplex: "half",
+    } as RequestInit);
+    // biome-ignore lint/performance/noAwaitInLoops: Verify each handler using a fresh stream.
+    assert.equal((await route(chunked)).status, 204);
+    const oversize = new Request("http://localhost/webhook", {
+      method: "POST",
+      headers: {
+        "x-leadmagic-signature": signature,
+        "content-length": "1048577",
+      },
+      body,
+    });
+    assert.equal((await route(oversize)).status, 413);
+    assert.equal(oversize.bodyUsed, false);
+    const tooManyBytes = new Request("http://localhost/webhook", {
+      method: "POST",
+      headers: { "x-leadmagic-signature": signature },
+      body: new Uint8Array(1024 * 1024 + 1),
+    });
+    assert.equal((await route(tooManyBytes)).status, 413);
+  }
   const invalid = new Request("http://localhost/webhook", {
     method: "POST",
     body,

@@ -35,7 +35,7 @@ if (funding.data?.found) {
 
 A missing record returns a successful lookup with `data.found === false`. Finder sets `data.retryable` when checks could not complete. A company can have a funding profile and zero recorded rounds. Read actual spend from `meta.credits.consumed`. A Finder hit already contains a verified work email.
 
-For bulk, import `createBulkClient` from `leadmagic/bulk`, submit a dataset once and persist its job ID. Use `wait` in a background worker or resume from an independent request with `get`, `results` or a streaming CSV `download`. [Bulk Queue guide](https://github.com/LeadMagic/leadmagic-js/blob/main/docs/bulk.md)
+For bulk, import `createBulkClient` from `leadmagic/bulk`, submit a dataset once and persist its job ID. Use `wait` in a background worker or resume from an independent request with `get`, `results` or a streaming CSV `download`. [Bulk Queue guide](https://github.com/LeadMagic/leadmagic-sdk/blob/main/docs/bulk.md)
 
 ## Next.js forms
 
@@ -117,15 +117,19 @@ Every response, option and error code is exported as a type from the entry it be
 
 ## Security
 
-The live client requires HTTPS for remote APIs and disables redirects. Local development servers can use loopback HTTP. The package has no runtime dependencies and no install scripts, and each version is published with [provenance](https://docs.npmjs.com/generating-provenance-statements). See [Security](https://leadmagic.io/docs/sdk/security) and the [security policy](https://github.com/LeadMagic/leadmagic-js/blob/main/SECURITY.md).
+The live client requires HTTPS for remote APIs and disables redirects. Local development servers can use loopback HTTP. The package has no runtime dependencies and no install scripts, and each version is published with [provenance](https://docs.npmjs.com/generating-provenance-statements). See [Security](https://leadmagic.io/docs/sdk/security) and the [security policy](https://github.com/LeadMagic/leadmagic-sdk/blob/main/SECURITY.md).
 
 ## Docs
 
 - [JavaScript SDK](https://leadmagic.io/docs/sdk/introduction)
 - [Validate emails in Next.js forms](https://leadmagic.io/docs/sdk/nextjs-forms)
 - [Errors](https://leadmagic.io/docs/sdk/errors)
-- [Example app](https://github.com/LeadMagic/leadmagic-js/tree/main/examples/next-signup)
+- [Example app](https://github.com/LeadMagic/leadmagic-sdk/tree/main/examples/next-signup)
 
 ## License
 
 MIT
+
+## Other application languages
+
+Run the same HTTP lookups and bulk workflow in Python, Go, Java, C#, PHP, Ruby, Rust, Swift and Kotlin. Each example has its own CI job. [Language examples](https://github.com/LeadMagic/leadmagic-sdk/tree/main/examples/languages)

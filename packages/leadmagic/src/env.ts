@@ -18,16 +18,19 @@ const PUBLIC_KEY_VARS = [
 const HEADER_SAFE = /^[\x21-\x7e]+$/u;
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-/** True for https, and for http on this machine (local proxies and tests). */
-function isSafeKeyDestination(baseUrl: string): boolean {
+/** Parse the destination before attaching a server credential. */
+function keyDestination(baseUrl: string): URL | undefined {
   try {
     const url = new URL(baseUrl);
-    return (
-      url.protocol === "https:" ||
-      (url.protocol === "http:" && LOCAL_HOSTS.has(url.hostname))
-    );
+    if (
+      !(url.username || url.password || url.search || url.hash) &&
+      (url.protocol === "https:" ||
+        (url.protocol === "http:" && LOCAL_HOSTS.has(url.hostname)))
+    ) {
+      return url;
+    }
   } catch {
-    return false;
+    // An invalid URL is never a credential destination.
   }
 }
 
@@ -89,9 +92,10 @@ let warnedSandbox = false;
  */
 export function resolveConfig(options: ResolveOptions = {}): ResolvedConfig {
   const sandbox = options.sandbox ?? truthy(readEnv("LEADMAGIC_SANDBOX"));
+  const configuredUrl = readEnv("LEADMAGIC_BASE_URL");
   const baseUrl = stripTrailingSlashes(
     options.baseUrl ??
-      readEnv("LEADMAGIC_BASE_URL") ??
+      configuredUrl ??
       (sandbox ? SANDBOX_BASE_URL : DEFAULT_BASE_URL)
   );
 
@@ -125,7 +129,8 @@ export function resolveConfig(options: ResolveOptions = {}): ResolvedConfig {
     }
   }
 
-  const apiKey = options.apiKey?.trim() || readEnv("LEADMAGIC_API_KEY");
+  const explicitKey = options.apiKey?.trim();
+  const apiKey = explicitKey || readEnv("LEADMAGIC_API_KEY");
   if (!apiKey) {
     throw clientError(
       "missing_api_key",
@@ -139,13 +144,26 @@ export function resolveConfig(options: ResolveOptions = {}): ResolvedConfig {
       `The LeadMagic API key contains a space, line break or other character that cannot be sent. Copy it again from ${API_KEYS_URL}.`
     );
   }
-  if (!isSafeKeyDestination(baseUrl)) {
+  const destination = keyDestination(baseUrl);
+  if (!destination) {
     throw clientError(
       "insecure_base_url",
-      "The base URL must use https, so the API key is never sent in clear text. Plain http is allowed for localhost only."
+      "Use an HTTPS base URL without credentials, query or fragment. Localhost may use HTTP."
     );
   }
 
+  if (
+    !explicitKey &&
+    options.baseUrl !== undefined &&
+    destination.origin !== DEFAULT_BASE_URL &&
+    destination.origin !==
+      (configuredUrl && keyDestination(configuredUrl)?.origin)
+  ) {
+    throw clientError(
+      "untrusted_base_url",
+      "To use a proxy with the environment API key, configure its origin in LEADMAGIC_BASE_URL or supply the API key explicitly on your server."
+    );
+  }
   return { apiKey, baseUrl, sandbox };
 }
 

@@ -30,6 +30,7 @@ export type LeadMagicClientErrorCode =
   | "public_api_key"
   | "malformed_api_key"
   | "insecure_base_url"
+  | "untrusted_base_url"
   | "browser_runtime"
   | "invalid_input"
   | "timeout"
@@ -163,6 +164,7 @@ const CLIENT_KINDS: Record<LeadMagicClientErrorCode, LeadMagicErrorKind> = {
   public_api_key: "config",
   malformed_api_key: "config",
   insecure_base_url: "config",
+  untrusted_base_url: "config",
   browser_runtime: "config",
   invalid_input: "invalid_input",
   timeout: "unavailable",
@@ -299,11 +301,23 @@ function defaultMessage(status: number): string {
   return `The request failed with status ${status}.`;
 }
 
+export function safeRequestId(
+  value: unknown,
+  secret?: string
+): string | undefined {
+  return typeof value === "string" &&
+    REQUEST_ID.test(value) &&
+    !(secret && value.includes(secret))
+    ? value
+    : undefined;
+}
+
 /** Reads an API error response into a {@link LeadMagicError}. Never throws. */
 export function errorFromResponse(
   status: number,
   body: unknown,
-  headers: Pick<Headers, "get">
+  headers: Pick<Headers, "get">,
+  secret?: string
 ): LeadMagicError {
   const top = obj(body);
   const problem = problemObject(top);
@@ -333,10 +347,7 @@ export function errorFromResponse(
         ? context.jobId
         : undefined,
     param: param?.length ? param : undefined,
-    requestId:
-      typeof requestId === "string" && REQUEST_ID.test(requestId)
-        ? requestId
-        : undefined,
+    requestId: safeRequestId(requestId, secret),
     retryAfter: parseRetryAfter(headers.get("retry-after")),
     action: text(problem?.action),
     docsUrl:

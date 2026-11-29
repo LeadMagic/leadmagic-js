@@ -1,6 +1,6 @@
 "use server";
 
-import { validateEmail } from "leadmagic";
+import { createClient } from "leadmagic";
 
 export interface SignupState {
   email?: string;
@@ -16,7 +16,10 @@ export async function signup(
 
   // The field already checked on blur; this is the check that counts, because
   // browser code can be skipped. Only a clear "undeliverable" blocks the signup.
-  const { data, error } = await validateEmail(email, { timeoutMs: 5000 });
+  const client = createClient({ sandbox: true });
+  const { data, error } = await client.validateEmail(email, {
+    timeoutMs: 5000,
+  });
   if (data?.verdict === "undeliverable" || error?.kind === "invalid_input") {
     return {
       email,

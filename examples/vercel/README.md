@@ -57,7 +57,7 @@ Send `Authorization: Bearer <operator token>` from your server. Use these routes
 
 A successful submission returns HTTP 202 with `data.jobId` and `data.receipt`. Persist both on the calling server. After an ambiguous submission response, reconcile in LeadMagic before issuing another submit. For a customer-facing multi-workspace app, authenticate the application session and store the workspace, job ID and receipt together. Recheck membership and ownership when reading results. Use separate deployments or signing keys for separate workspaces.
 
-The endpoint accepts one product per job and up to ten rows as a small example. Use the SDK directly for larger inputs or custom mappings. For durable work after submission, see the [Workflow, Queues, and AI SDK recipes](../frameworks/README.md).
+The endpoint accepts JSON requests up to 16 KiB, with one product and up to ten rows per job. Use the SDK directly for larger inputs or custom mappings. For durable work after submission, see the [Workflow, Queues, and AI SDK recipes](../frameworks/README.md).
 
 ## Receive completion callbacks
 
@@ -69,4 +69,4 @@ The single-workspace operator can send signed completion events to Vercel Queues
 | `LEADMAGIC_WEBHOOK_URL`    | The stable HTTPS URL of this deployment's `/api/webhooks/leadmagic` endpoint. LeadMagic must be able to reach it. |
 | `LEADMAGIC_WEBHOOK_SECRET` | A dedicated random secret for verifying LeadMagic callbacks.                                                      |
 
-Operator submissions then register the callback for completion events. The endpoint verifies the signature on the original request bytes and publishes the workspace and job IDs to the `leadmagic-completed` topic. It acknowledges after Vercel accepts the message. If publishing fails, the endpoint returns 503 so the provider can retry. Use the [consumer example](../frameworks/src/queues.ts) to retrieve the job under its workspace credential and upsert the downstream result. Keep that upsert idempotent even after the publisher's deduplication window expires. The public sandbox omits callbacks.
+Operator submissions then register the callback for completion events. The endpoint reads at most 1 MiB per delivery, verifies the signature on the original bytes, and publishes the workspace and job IDs to the `leadmagic-completed` topic. It acknowledges after Vercel accepts the message. If publishing fails, the endpoint returns 503 so the provider can retry. Use the [consumer example](../frameworks/src/queues.ts) to retrieve the job under its workspace credential and upsert the downstream result. Keep that upsert idempotent even after the publisher's deduplication window expires. The public sandbox omits callbacks.

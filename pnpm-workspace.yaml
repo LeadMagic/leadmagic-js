@@ -1,3 +1,10 @@
 packages:
   - packages/*
   - examples/*
+
+# Keep the example and development dependency trees on patched releases.
+overrides:
+  "miniflare>undici": 7.30.2
+  "miniflare>sharp": 0.35.5
+  "zod@4.1.11": 4.6.7
+  "minimatch@>=7 <11.0.1": 11.0.1

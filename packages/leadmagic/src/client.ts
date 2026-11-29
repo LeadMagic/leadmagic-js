@@ -31,6 +31,8 @@ export interface LeadMagicOptions {
   fetch?: typeof fetch;
   /** Extra headers sent with every request. */
   headers?: Record<string, string>;
+  /** Maximum decoded bytes for one JSON response. Default 16 MiB. Streaming downloads are read on demand. */
+  maxResponseBytes?: number;
   /** Retries for 429, 502, 503, 504 and network errors. Default 2. */
   maxRetries?: number;
   /**
@@ -85,8 +87,13 @@ export function createTransport(
       "No fetch implementation found. Use Node 20+ or pass { fetch }."
     );
   }
+  const maxResponseBytes = options.maxResponseBytes ?? 16 * 1024 * 1024;
+  if (!Number.isSafeInteger(maxResponseBytes) || maxResponseBytes < 1) {
+    throw new RangeError("maxResponseBytes must be a positive safe integer.");
+  }
   return {
     ...resolved,
+    maxResponseBytes,
     fetch: fetchImpl.bind(globalThis),
     headers: options.headers ?? {},
     maxRetries: options.maxRetries ?? DEFAULT_MAX_RETRIES,

@@ -27,6 +27,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm audit --audit-level high
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
@@ -106,3 +107,23 @@ jobs:
         run: npm install --prefix "$RUNNER_TEMP/consumer-tools" "${{ matrix.tool }}"
       - name: Exercise a clean tarball install
         run: PATH="$RUNNER_TEMP/consumer-tools/node_modules/.bin:$PATH" pnpm test:package ${{ matrix.manager }} ${{ matrix.runtime }}
+
+  languages:
+    name: API example · ${{ matrix.language }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [ python, go, java, csharp, php, ruby, rust, swift, kotlin ]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test four lookups and a bulk job
+        env:
+          EXAMPLE_LANGUAGE: ${{ matrix.language }}
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          python3 scripts/test-language.py "$EXAMPLE_LANGUAGE"

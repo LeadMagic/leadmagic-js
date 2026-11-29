@@ -1,4 +1,4 @@
-import { verifyWebhook } from "leadmagic/webhooks";
+import { verifiedDelivery } from "../../vercel/lib/verified-delivery";
 
 /** applyOnce must atomically commit the effect and its unique workspace/job/event key. */
 export function completionHandler(
@@ -6,13 +6,9 @@ export function completionHandler(
   applyOnce: (jobId: string, event: "job.completed") => Promise<void>
 ) {
   return async (request: Request) => {
-    const event = await verifyWebhook({
-      body: await request.arrayBuffer(),
-      headers: request.headers,
-      secret,
-    });
-    if (!event) {
-      return new Response("Invalid signature", { status: 401 });
+    const event = await verifiedDelivery(request, secret);
+    if (event instanceof Response) {
+      return event;
     }
     if ("jobId" in event && event.event === "job.completed") {
       await applyOnce(event.jobId, event.event);

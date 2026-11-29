@@ -104,6 +104,7 @@ export async function checkEmail(
     try {
       response = await (options.fetch ?? fetch)(endpoint, {
         method: "POST",
+        redirect: "error",
         headers: { ...headers, "content-type": "application/json" },
         body: JSON.stringify({ email: value }),
         signal: controller.signal,

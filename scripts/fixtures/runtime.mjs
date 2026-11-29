@@ -31,7 +31,7 @@ export async function checkRuntime() {
   if (email.verdict !== "unknown") {
     throw new Error("Form response");
   }
-  const body = JSON.stringify({ event: "completed", jobId: "demo" });
+  const body = JSON.stringify({ event: "job.completed", jobId: "demo" });
   const signature = await signWebhook(body, "fixture-signing-secret");
   const verified = await verifyWebhook({
     body,

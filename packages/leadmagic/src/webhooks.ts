@@ -1,9 +1,11 @@
 import type { BulkJobStatus } from "./bulk/types";
+import { isObject, validJobId } from "./bulk/validation";
 
 export type BulkWebhookEvent =
   | "job.completed"
   | "job.failed"
   | "job.canceled"
+  | "job.delivery_failed"
   | "job.progress.25"
   | "job.progress.50"
   | "job.progress.75";
@@ -86,22 +88,41 @@ const HEX = /^[0-9a-f]{64}$/u;
 const SHA256_PREFIX = /^sha256=/u;
 const encoder = new TextEncoder();
 
+const bulkEvents: ReadonlySet<BulkWebhookEvent> = new Set([
+  "job.completed",
+  "job.failed",
+  "job.canceled",
+  "job.delivery_failed",
+  "job.progress.25",
+  "job.progress.50",
+  "job.progress.75",
+]);
+
 function header(headers: HeaderBag, name: string): string | undefined {
   if (typeof (headers as Headers).get === "function") {
     return (headers as Headers).get(name) ?? undefined;
   }
-  for (const [key, value] of Object.entries(headers)) {
-    if (key.toLowerCase() === name) {
-      return Array.isArray(value) ? value[0] : value;
-    }
+  const matches = Object.entries(headers).filter(
+    ([key]) => key.toLowerCase() === name
+  );
+  if (matches.length !== 1) {
+    return;
   }
+  const value = matches[0]?.[1];
+  if (!Array.isArray(value)) {
+    return value;
+  }
+  return value.length === 1 ? value[0] : undefined;
 }
 
-function bytes(body: VerifyWebhookInput["body"]): Uint8Array {
+/** Own the bytes throughout asynchronous signing, verification and parsing. */
+function snapshot(body: VerifyWebhookInput["body"]): Uint8Array<ArrayBuffer> {
   if (typeof body === "string") {
     return encoder.encode(body);
   }
-  return body instanceof Uint8Array ? body : new Uint8Array(body);
+  return new Uint8Array(
+    body instanceof Uint8Array ? body : new Uint8Array(body)
+  );
 }
 
 function subtle(): SubtleCrypto {
@@ -112,6 +133,16 @@ function subtle(): SubtleCrypto {
   return c.subtle;
 }
 
+function hmacKey(secret: string, usage: "sign" | "verify"): Promise<CryptoKey> {
+  return subtle().importKey(
+    "raw",
+    encoder.encode(secret.trim()),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    [usage]
+  );
+}
+
 /**
  * The signature LeadMagic sends for `body`: lowercase hex HMAC-SHA256 keyed
  * with the trimmed secret. Useful for testing your webhook handler.
@@ -120,30 +151,10 @@ export async function signWebhook(
   body: VerifyWebhookInput["body"],
   secret: string
 ): Promise<string> {
-  const key = await subtle().importKey(
-    "raw",
-    encoder.encode(secret.trim()),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"]
-  );
-  const mac = new Uint8Array(
-    await subtle().sign("HMAC", key, bytes(body) as BufferSource)
-  );
+  const data = snapshot(body);
+  const key = await hmacKey(secret, "sign");
+  const mac = new Uint8Array(await subtle().sign("HMAC", key, data));
   return Array.from(mac, (b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-/** Compares two strings in time that does not depend on where they differ. */
-function same(a: string, b: string): boolean {
-  if (a.length !== b.length) {
-    return false;
-  }
-  let diff = 0;
-  for (let i = 0; i < a.length; i += 1) {
-    // biome-ignore lint/suspicious/noBitwiseOperators: XOR keeps the comparison constant-time.
-    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  }
-  return diff === 0;
 }
 
 /**
@@ -167,23 +178,37 @@ export async function verifyWebhook(
   if (!(secret && signature && HEX.test(signature))) {
     return null;
   }
-  const expected = await signWebhook(input.body, secret);
-  if (!same(expected, signature)) {
+  const data = snapshot(input.body);
+  const key = await hmacKey(secret, "verify");
+  const mac = Uint8Array.from({ length: 32 }, (_, i) =>
+    Number.parseInt(signature.slice(i * 2, i * 2 + 2), 16)
+  );
+  if (!(await subtle().verify("HMAC", key, mac, data))) {
     return null;
   }
   try {
-    const text =
-      typeof input.body === "string"
-        ? input.body
-        : new TextDecoder().decode(bytes(input.body));
-    const parsed: unknown = JSON.parse(text);
-    if (parsed && typeof parsed === "object") {
-      if ("jobId" in parsed) {
-        return parsed as BulkWebhook;
+    const parsed: unknown = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(data)
+    );
+    if (!isObject(parsed)) {
+      return null;
+    }
+    if (Object.hasOwn(parsed, "jobId")) {
+      if (
+        Object.hasOwn(parsed, "batchId") ||
+        !validJobId(parsed.jobId) ||
+        !bulkEvents.has(parsed.event as BulkWebhookEvent)
+      ) {
+        return null;
       }
-      if ("batchId" in parsed) {
-        return parsed as BatchWebhook;
-      }
+      return parsed as unknown as BulkWebhook;
+    }
+    if (
+      validJobId(parsed.batchId) &&
+      typeof parsed.status === "string" &&
+      parsed.status.length > 0
+    ) {
+      return parsed as unknown as BatchWebhook;
     }
     return null;
   } catch {

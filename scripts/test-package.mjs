@@ -1,5 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { copyFile, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -44,6 +51,15 @@ try {
     })
   );
   run(manager, installs[manager]);
+  const license = await readFile(join(root, "LICENSE"), "utf8");
+  if (
+    (await readFile(
+      join(workspace, "node_modules/leadmagic/LICENSE"),
+      "utf8"
+    )) !== license
+  ) {
+    throw new Error("The packed SDK must carry the repository MIT license.");
+  }
   if (manager === "npm" && runtime === "node") {
     await copyFile(
       new URL("./fixtures/consumer.ts", import.meta.url),

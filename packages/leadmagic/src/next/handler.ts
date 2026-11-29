@@ -179,14 +179,19 @@ async function readEmail(request: Request): Promise<string | Response> {
   // Browsers only send JSON across sites after a preflight, which this route
   // never approves, so this also stops form posts from other sites.
   const type = request.headers.get("content-type")?.toLowerCase() ?? "";
-  if (!type.startsWith("application/json")) {
+  if (type.split(";", 1)[0]?.trim() !== "application/json") {
     return json({ error: 'Send JSON: { "email": "…" }.' }, 415);
   }
   const length = Number(request.headers.get("content-length") ?? "0");
   if (length > MAX_BODY_BYTES) {
     return json({ error: "Request body too large." }, 413);
   }
-  const raw = await readCapped(request);
+  let raw: string | undefined;
+  try {
+    raw = await readCapped(request);
+  } catch {
+    return json({ error: "Request body could not be read." }, 400);
+  }
   if (raw === undefined) {
     return json({ error: "Request body too large." }, 413);
   }
@@ -250,6 +255,10 @@ export function createValidateEmailHandler(
             options.rateLimit?.windowMs ?? DEFAULT_WINDOW_MS
           ),
         };
+  const pending = new Map<
+    string,
+    ReturnType<LeadMagicClient["validateEmail"]>
+  >();
   let client: LeadMagicClient | undefined;
   let loggedConfigError = false;
 
@@ -279,7 +288,12 @@ export function createValidateEmailHandler(
     if (email instanceof Response || !options.protect) {
       return email;
     }
-    const allowed = await options.protect(request, { email });
+    let allowed: ProtectResult;
+    try {
+      allowed = await options.protect(request, { email });
+    } catch {
+      return json({ error: "Request verification is unavailable." }, 503);
+    }
     if (allowed instanceof Response) {
       return allowed;
     }
@@ -298,21 +312,6 @@ export function createValidateEmailHandler(
     return unanswered(email, error);
   }
 
-  // Which cap a request is over, if any. The visitor's own cap is checked
-  // first so one noisy visitor cannot use up everyone's share.
-  function overLimit(request: Request): string | undefined {
-    if (!limits) {
-      return;
-    }
-    const ip = clientIp(request);
-    if (ip && !limits.counter.take(`ip:${ip}`, limits.perIp)) {
-      return "route_limit_per_ip";
-    }
-    return limits.counter.take("total", limits.total)
-      ? undefined
-      : "route_limit_total";
-  }
-
   // LeadMagic gave no verdict. By default the signup is never blocked.
   function unanswered(email: string, error: LeadMagicError): Response {
     notify(options, { email, verdict: "unknown", error, cached: false });
@@ -328,47 +327,30 @@ export function createValidateEmailHandler(
   function answer(
     email: string,
     key: string,
-    value: ValidateEmailResponse
+    value: ValidateEmailResponse,
+    reused = false
   ): Response {
-    cache?.set(key, value);
+    if (!reused) {
+      cache?.set(key, value);
+    }
     notify(options, {
       email,
       verdict: value.verdict,
       error: null,
-      cached: false,
+      cached: reused,
     });
     return json(value, 200);
   }
 
-  return async function handle(request: Request): Promise<Response> {
-    const email = await admit(request);
-    if (email instanceof Response) {
-      return email;
-    }
-
-    if (await options.skip?.(email)) {
-      notify(options, {
-        email,
-        verdict: "unknown",
-        error: null,
-        cached: false,
-      });
-      return json(UNKNOWN, 200);
-    }
-
-    const key = email.toLowerCase();
-    const cached = cache?.get(key);
-    if (cached) {
-      notify(options, {
-        email,
-        verdict: cached.verdict,
-        error: null,
-        cached: true,
-      });
-      return json(cached, 200);
-    }
-
-    const reason = overLimit(request);
+  async function lookupFor(
+    request: Request,
+    email: string,
+    key: string
+  ): Promise<Response> {
+    const shared = pending.get(key);
+    const reason = shared
+      ? undefined
+      : limits?.counter.take(clientIp(request), limits.perIp, limits.total);
     if (reason) {
       return unanswered(
         email,
@@ -393,20 +375,77 @@ export function createValidateEmailHandler(
       return configFailure(email, error);
     }
 
-    const result = await lm.validateEmail(email, {
-      timeoutMs,
-      verificationPolicy: options.verificationPolicy,
-    });
-    if (!result.error) {
-      return answer(email, key, {
-        verdict: result.data.verdict,
-        roleBased: result.data.is_role_based,
+    const lookup =
+      shared ??
+      lm.validateEmail(email, {
+        timeoutMs,
+        verificationPolicy: options.verificationPolicy,
       });
+    if (cache && !shared) {
+      pending.set(key, lookup);
+    }
+    let result: Awaited<typeof lookup>;
+    try {
+      result = await lookup;
+    } finally {
+      if (!shared) {
+        pending.delete(key);
+      }
+    }
+    if (!result.error) {
+      return answer(
+        email,
+        key,
+        {
+          verdict: result.data.verdict,
+          roleBased: result.data.is_role_based,
+        },
+        Boolean(shared)
+      );
     }
     // Not an email address: the visitor can fix it, so say so.
     if (result.error.kind === "invalid_input") {
-      return answer(email, key, { verdict: "undeliverable", roleBased: false });
+      return answer(
+        email,
+        key,
+        { verdict: "undeliverable", roleBased: false },
+        Boolean(shared)
+      );
     }
     return unanswered(email, result.error);
+  }
+
+  return async function handle(request: Request): Promise<Response> {
+    if (request.method !== "POST") {
+      return json({ error: "Use POST." }, 405, { allow: "POST" });
+    }
+    const email = await admit(request);
+    if (email instanceof Response) {
+      return email;
+    }
+
+    if (await options.skip?.(email)) {
+      notify(options, {
+        email,
+        verdict: "unknown",
+        error: null,
+        cached: false,
+      });
+      return json(UNKNOWN, 200);
+    }
+
+    const key = email.toLowerCase();
+    const cached = cache?.get(key);
+    if (cached !== undefined) {
+      notify(options, {
+        email,
+        verdict: cached.verdict,
+        error: null,
+        cached: true,
+      });
+      return json(cached, 200);
+    }
+
+    return lookupFor(request, email, key);
   };
 }

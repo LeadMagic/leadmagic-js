@@ -23,7 +23,8 @@ function https(value: unknown): boolean {
     return false;
   }
   try {
-    return new URL(value).protocol === "https:";
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password;
   } catch {
     return false;
   }
@@ -39,7 +40,7 @@ export function submissionProblem<P extends BulkProduct>(
     return "priority must be a whole number between -1000 and 1000.";
   }
   if (input.callback && !https(input.callback.url)) {
-    return "callback.url must be an HTTPS URL.";
+    return "callback.url must be an HTTPS URL without embedded credentials.";
   }
   const sources = ["rows", "csv", "fileUrl", "file"].filter(
     (key) => input[key] !== undefined
@@ -75,11 +76,11 @@ export function submissionProblem<P extends BulkProduct>(
     return "Pass non-empty CSV text.";
   }
   if (input.fileUrl !== undefined && !https(input.fileUrl)) {
-    return "fileUrl must be an HTTPS URL.";
+    return "fileUrl must be an HTTPS URL without embedded credentials.";
   }
 }
-const ID = /^[\w-]+$/u;
-export function validJobId(id: string): boolean {
+const ID = /^[\w-]{1,180}$/u;
+export function validJobId(id: unknown): id is string {
   return typeof id === "string" && ID.test(id);
 }
 export function queryString(

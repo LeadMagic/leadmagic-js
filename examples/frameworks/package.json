@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "smoke": "tsx test/smoke.ts",
+    "smoke": "tsx test/smoke.ts && node --conditions=react-server --import tsx test/operator.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

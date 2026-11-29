@@ -1,7 +1,7 @@
 import type { ResolvedConfig } from "./env";
 import { isBrowser } from "./env";
 import type { LeadMagicError } from "./errors";
-import { clientError, errorFromResponse } from "./errors";
+import { clientError, errorFromResponse, safeRequestId } from "./errors";
 import { VERSION } from "./version";
 
 /** Sandbox outcomes; see https://leadmagic.io/playground. */
@@ -57,6 +57,7 @@ export type Result<T> =
 export interface TransportConfig extends ResolvedConfig {
   fetch: typeof fetch;
   headers: Record<string, string>;
+  maxResponseBytes: number;
   maxRetries: number;
   timeoutMs: number;
 }
@@ -90,7 +91,7 @@ function emptyMeta(sandbox: boolean): ResponseMeta {
 
 function metaFrom(
   response: Response,
-  sandbox: boolean,
+  config: TransportConfig,
   body: unknown
 ): ResponseMeta {
   const h = response.headers;
@@ -100,8 +101,8 @@ function metaFrom(
       : undefined;
   return {
     status: response.status,
-    requestId: h.get("x-request-id") ?? undefined,
-    sandbox: sandbox || h.get("x-sandbox") === "true",
+    requestId: safeRequestId(h.get("x-request-id"), config.apiKey),
+    sandbox: config.sandbox || h.get("x-sandbox") === "true",
     credits: {
       consumed: num(h.get("x-credits-consumed")) ?? bodyCredits,
       remaining: num(h.get("x-credits-remaining")),
@@ -144,22 +145,59 @@ function backoff(
   attempt: number,
   retryAfterSeconds: number | undefined
 ): number {
-  if (retryAfterSeconds !== undefined) {
+  if (retryAfterSeconds !== undefined && retryAfterSeconds > 0) {
     return retryAfterSeconds * 1000;
   }
   const exp = Math.min(MAX_BACKOFF_MS, BASE_BACKOFF_MS * 2 ** attempt);
   return exp / 2 + Math.random() * (exp / 2);
 }
 
-async function readBody(response: Response, secret?: string): Promise<unknown> {
-  const raw = redact(await response.text(), secret);
-  if (!raw) {
+const OVERSIZE = Symbol("response_too_large");
+const MAX_ERROR_BYTES = 64 * 1024;
+
+async function readBody(
+  response: Response,
+  config: TransportConfig
+): Promise<unknown> {
+  if (!response.body) {
     return;
   }
+  const limit = response.ok
+    ? config.maxResponseBytes
+    : Math.min(config.maxResponseBytes, MAX_ERROR_BYTES);
+  const reader = response.body.getReader();
+  let size = 0;
+  let raw = "";
+  const decoder = new TextDecoder();
   try {
-    return JSON.parse(raw);
+    let chunk = await reader.read();
+    while (!chunk.done) {
+      size += chunk.value.byteLength;
+      if (size > limit) {
+        void reader.cancel().catch(() => undefined);
+        return OVERSIZE;
+      }
+      raw += decoder.decode(chunk.value, { stream: true });
+      // biome-ignore lint/performance/noAwaitInLoops: Read and bound the response sequentially.
+      chunk = await reader.read();
+    }
+    raw += decoder.decode();
+  } finally {
+    reader.releaseLock();
+  }
+  try {
+    const secret = config.apiKey;
+    return JSON.parse(
+      raw,
+      !response.ok && secret
+        ? (_key, value: unknown) =>
+            typeof value === "string"
+              ? value.replaceAll(secret, "[api key]")
+              : value
+        : undefined
+    );
   } catch {
-    return raw;
+    // Empty and non-JSON replies use the HTTP status or unexpected_response.
   }
 }
 
@@ -209,11 +247,12 @@ function buildHeaders(
     headers.delete("x-api-key");
     headers.delete("authorization");
     headers.delete("cookie");
+    headers.delete("proxy-authorization");
   } else if (config.apiKey) {
     headers.set("x-api-key", config.apiKey);
   }
   if (!isBrowser()) {
-    headers.set("user-agent", `leadmagic-js/${VERSION}`);
+    headers.set("user-agent", `leadmagic-sdk/${VERSION}`);
     if (path === "/bulk/submit" && options.idempotencyKey) {
       headers.set("idempotency-key", options.idempotencyKey);
     } else if (
@@ -230,17 +269,10 @@ function buildHeaders(
   return headers;
 }
 
-/** Removes the key from text that came from outside the SDK, such as a fetch error. */
-function redact(value: string, apiKey: string | undefined): string {
-  return apiKey ? value.split(apiKey).join("[api key]") : value;
-}
-
 function fetchError(
-  cause: unknown,
   timedOut: boolean,
   cancelled: boolean,
-  timeoutMs: number,
-  apiKey: string | undefined
+  timeoutMs: number
 ): LeadMagicError {
   if (timedOut) {
     return clientError(
@@ -251,11 +283,7 @@ function fetchError(
   if (cancelled) {
     return clientError("network_error", "The request was cancelled.");
   }
-  const reason = cause instanceof Error ? cause.message : String(cause);
-  return clientError(
-    "network_error",
-    `Could not reach LeadMagic: ${redact(reason, apiKey)}`
-  );
+  return clientError("network_error", "Could not reach LeadMagic.");
 }
 
 export function unexpectedResponse<T>(meta: ResponseMeta): Result<T> {
@@ -352,15 +380,24 @@ async function jsonResult<T>(
   response: Response,
   config: TransportConfig
 ): Promise<Result<T>> {
-  const parsed = await readBody(
-    response,
-    response.ok ? undefined : config.apiKey
-  );
-  const meta = metaFrom(response, config.sandbox, parsed);
+  const parsed = await readBody(response, config);
+  const meta = metaFrom(response, config, parsed);
+  if (
+    parsed === OVERSIZE &&
+    (response.status < 400 || response.status >= 500 || response.status === 429)
+  ) {
+    // A 429 can be a workspace spending limit. An unreadable reason must not trigger a retry.
+    return unexpectedResponse(meta);
+  }
   if (!response.ok) {
     return {
       data: null,
-      error: errorFromResponse(response.status, parsed, response.headers),
+      error: errorFromResponse(
+        response.status,
+        parsed,
+        response.headers,
+        config.apiKey
+      ),
       meta,
     };
   }
@@ -376,20 +413,30 @@ async function attemptRequest<T>(
 ): Promise<Result<T>> {
   const { config, method, path, body, options } = settings;
   const timeoutMs = options.timeoutMs ?? config.timeoutMs;
-  const maxRetries = Math.max(0, options.maxRetries ?? config.maxRetries);
+  const maxRetries = options.maxRetries ?? config.maxRetries;
+  if (!Number.isSafeInteger(maxRetries) || maxRetries < 0) {
+    return invalidInput(config, "Pass a nonnegative integer retry count.", [
+      "maxRetries",
+    ]);
+  }
+  if (
+    !Number.isSafeInteger(timeoutMs) ||
+    timeoutMs < 1 ||
+    timeoutMs > 2_147_483_647
+  ) {
+    return invalidInput(
+      config,
+      "Pass a timeout between 1 and 2,147,483,647 milliseconds.",
+      ["timeoutMs"]
+    );
+  }
   const end = Date.now() + timeoutMs;
   const deadline = deadlineSignal(timeoutMs, options.signal);
   let transferred = false;
   let meta = emptyMeta(config.sandbox);
-  const failure = (cause: unknown) => ({
+  const failure = () => ({
     data: null,
-    error: fetchError(
-      cause,
-      deadline.timedOut(),
-      deadline.signal.aborted,
-      timeoutMs,
-      config.apiKey
-    ),
+    error: fetchError(deadline.timedOut(), deadline.signal.aborted, timeoutMs),
     meta,
   });
   const receive = async (init: RequestInit): Promise<Result<T>> => {
@@ -397,7 +444,7 @@ async function attemptRequest<T>(
     try {
       deadline.signal.throwIfAborted();
       const response = await config.fetch(`${config.baseUrl}${path}`, init);
-      meta = metaFrom(response, config.sandbox, undefined);
+      meta = metaFrom(response, config, undefined);
       if (!(streaming && response.ok)) {
         return await jsonResult<T>(response, config);
       }
@@ -408,8 +455,8 @@ async function attemptRequest<T>(
       const stream = streamBody(response.body, deadline);
       transferred = true;
       return { data: stream as T, error: null, meta };
-    } catch (cause) {
-      return failure(cause);
+    } catch {
+      return failure();
     }
   };
   try {
@@ -419,6 +466,7 @@ async function attemptRequest<T>(
       body: body instanceof FormData ? body : JSON.stringify(body),
       signal: deadline.signal,
       redirect: config.sandbox ? "follow" : "manual",
+      credentials: "omit",
     };
     for (let attempt = 0; ; attempt += 1) {
       // biome-ignore lint/performance/noAwaitInLoops: retries run sequentially within a single deadline.
@@ -426,6 +474,7 @@ async function attemptRequest<T>(
       const { error } = result;
       if (
         !error?.retryable ||
+        error.code === "unexpected_response" ||
         attempt >= maxRetries ||
         deadline.signal.aborted
       ) {
@@ -440,8 +489,8 @@ async function attemptRequest<T>(
       }
       await sleep(wait, deadline.signal);
     }
-  } catch (cause) {
-    return failure(cause);
+  } catch {
+    return failure();
   } finally {
     if (!transferred) {
       deadline.done();

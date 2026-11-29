@@ -27,7 +27,7 @@ jobs:
   plan:
     name: Plan
     # Only main can release, also when the workflow is started by hand.
-    if: github.repository == 'LeadMagic/leadmagic-js' && github.ref == 'refs/heads/main'
+    if: github.repository == 'LeadMagic/leadmagic-sdk' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions:
@@ -163,7 +163,7 @@ jobs:
       - name: Stage
         # The leading ./ matters: without it npm reads "pack/x.tgz" as a
         # GitHub "user/repo" shorthand and tries to clone it.
-        run: npm stage publish ./pack/*.tgz --provenance --access public
+        run: npm stage publish ./pack/*.tgz --provenance --access public --ignore-scripts
       - name: Tag
         env:
           GH_TOKEN: ${{ github.token }}

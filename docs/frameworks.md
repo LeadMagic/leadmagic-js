@@ -67,3 +67,7 @@ Use a separate connector for an environment that needs an isolated credential. T
 ## Hosted tools for AI clients
 
 For an OAuth-enabled MCP client, connect to `https://mcp.leadmagic.io/mcp`. The enrichment tools include `validate_work_email`, `find_work_email`, `enrich_company` and `find_company_funding`. For bulk work, use `preview_cost` to estimate spend, then follow the confirmation flow from `submit_detected_bulk_job`. Use `get_bulk_job_status` and `get_bulk_job_rows` to retrieve results. Focused connections expose subsets of this catalog. [LeadMagic MCP setup](https://app.leadmagic.io/mcp) · [Tool reference](https://leadmagic.io/docs/mcp/tools)
+
+## Other application languages
+
+Python, Go, Java, C#, PHP, Ruby, Rust, Swift and Kotlin each have a runnable HTTP example and a CI job covering the four lookups, bulk submission, status polling and CSV download. [Language examples](../examples/languages)

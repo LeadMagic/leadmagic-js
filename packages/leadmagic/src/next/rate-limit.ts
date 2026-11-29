@@ -1,47 +1,71 @@
 const MAX_TRACKED_IPS = 10_000;
 
-/** Counts hits per key in fixed windows. Memory is bounded. */
+type LimitReason = "route_limit_per_ip" | "route_limit_total";
+
+/** The instance-wide budget is independent of the bounded visitor counters. */
 export class WindowCounter {
   readonly #hits = new Map<string, { count: number; resets: number }>();
   readonly #windowMs: number;
+  #total = 0;
+  #resets = 0;
 
   constructor(windowMs: number) {
     this.#windowMs = windowMs;
   }
 
-  /** Counts one hit. False once `key` has passed `limit` in this window. */
-  take(key: string, limit: number): boolean {
+  take(
+    ip: string | undefined,
+    perIp: number,
+    total: number
+  ): LimitReason | undefined {
     const now = Date.now();
-    const hit = this.#hits.get(key);
-    if (hit && hit.resets > now) {
-      hit.count += 1;
-      return hit.count <= limit;
+    if (now >= this.#resets) {
+      this.#total = 0;
+      this.#resets = now + this.#windowMs;
     }
-    this.#hits.delete(key);
-    if (this.#hits.size >= MAX_TRACKED_IPS) {
-      this.#makeRoom(now);
+    if (this.#total >= total) {
+      return "route_limit_total";
     }
-    this.#hits.set(key, { count: 1, resets: now + this.#windowMs });
-    return limit >= 1;
+    const reason = ip ? this.#takeVisitor(ip, perIp, now) : undefined;
+    if (reason) {
+      return reason;
+    }
+    this.#total += 1;
   }
-
-  #makeRoom(now: number): void {
-    for (const [key, hit] of this.#hits) {
-      if (hit.resets <= now) {
-        this.#hits.delete(key);
+  #takeVisitor(
+    ip: string,
+    perIp: number,
+    now: number
+  ): LimitReason | undefined {
+    const hit = this.#hits.get(ip);
+    if (hit && hit.resets > now) {
+      if (hit.count >= perIp) {
+        return "route_limit_per_ip";
       }
-    }
-    if (this.#hits.size >= MAX_TRACKED_IPS) {
-      const oldest = this.#hits.keys().next().value;
-      if (oldest !== undefined) {
-        this.#hits.delete(oldest);
+      hit.count += 1;
+    } else {
+      if (perIp < 1) {
+        return "route_limit_per_ip";
       }
+      this.#hits.delete(ip);
+      if (this.#hits.size >= MAX_TRACKED_IPS) {
+        // Insertion order is also expiration order because all windows have the same duration.
+        const oldest = this.#hits.entries().next().value;
+        if (oldest && oldest[1].resets > now) {
+          return "route_limit_total";
+        }
+        if (oldest) {
+          this.#hits.delete(oldest[0]);
+        }
+      }
+      this.#hits.set(ip, { count: 1, resets: now + this.#windowMs });
     }
   }
 }
 
 function firstValue(header: string | null): string | undefined {
-  return header?.split(",")[0]?.trim() || undefined;
+  const ip = header?.split(",", 1)[0]?.trim();
+  return ip && ip.length <= 45 ? ip : undefined;
 }
 
 /**

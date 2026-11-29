@@ -2,7 +2,7 @@
 
 Thanks for helping improve the LeadMagic SDK. Bug reports and pull requests are welcome.
 
-- **Bugs and ideas:** open an [issue](https://github.com/LeadMagic/leadmagic-js/issues). Include the SDK version, your runtime and the `requestId` from the error if you have one.
+- **Bugs and ideas:** open an [issue](https://github.com/LeadMagic/leadmagic-sdk/issues). Include the SDK version, your runtime and the `requestId` from the error if you have one.
 - **Security problems:** follow [SECURITY.md](SECURITY.md). Please do not open a public issue.
 - **Account or billing questions:** use the [Help Center](https://leadmagic.io/help).
 
@@ -17,7 +17,7 @@ pnpm test:contract    # the SDK against the public Sandbox (needs the network)
 pnpm -F next-signup-example dev
 ```
 
-The unit tests use local fixtures. Start the keyless four-product playground with `pnpm build` and `pnpm -F leadmagic-vercel-example dev`. For the signup form, set `LEADMAGIC_SANDBOX=1` or use a server-only API key. Run `pnpm test:package npm node` after building to check a clean tarball install.
+The unit tests use local fixtures. Start the keyless four-product playground with `pnpm build` and `pnpm -F leadmagic-vercel-example dev`. The signup form runs entirely in the keyless Sandbox. Run `pnpm test:package npm node` after building to check a clean tarball install.
 
 The four lookup routes and their wire inputs come from a pinned LeadMagic OpenAPI revision. To adopt a contract change, update the revision in `scripts/generate-contract.mjs`, run `pnpm contract:generate` and review the diff. CI verifies the generated file with `pnpm contract:check`.
 

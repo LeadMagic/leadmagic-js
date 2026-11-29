@@ -45,10 +45,50 @@ describe("webhooks", () => {
     expect(event).toMatchObject({ batchId: "b_1", status: "succeeded" });
   });
 
+  it("verifies and parses the original byte view, including a Node Buffer", async () => {
+    const original = Buffer.from(body);
+    const verification = verifyWebhook({
+      body: original,
+      secret,
+      headers: { "x-leadmagic-signature": signature },
+    });
+    original.fill(0);
+    expect(await verification).toMatchObject({ event: "job.completed" });
+  });
+
+  it.each([
+    { jobId: "", event: "job.completed" },
+    { jobId: "first", batchId: "second", event: "job.completed" },
+    { batchId: "batch", status: null },
+    { jobId: "job", event: "unknown" },
+  ])("rejects a signed, malformed event envelope", async (payload) => {
+    const raw = JSON.stringify(payload);
+    expect(
+      await verifyWebhook({
+        body: raw,
+        secret,
+        headers: { "x-leadmagic-signature": await signWebhook(raw, secret) },
+      })
+    ).toBeNull();
+  });
+
   it.each([
     ["a changed body", { body: body.replace("completed", "failed") }],
     ["the wrong secret", { secret: "other" }],
     ["no signature", { headers: {} }],
+    [
+      "multiple signature values",
+      { headers: { "x-leadmagic-signature": [signature, signature] } },
+    ],
+    [
+      "multiple signature names",
+      {
+        headers: {
+          "x-leadmagic-signature": signature,
+          "X-LeadMagic-Signature": signature,
+        },
+      },
+    ],
     ["a malformed signature", { headers: { "x-leadmagic-signature": "abc" } }],
     ["an empty secret", { secret: " " }],
   ])("rejects %s", async (_name, change) => {

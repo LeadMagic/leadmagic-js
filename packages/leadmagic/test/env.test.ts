@@ -135,6 +135,35 @@ describe("key safety", () => {
     );
   });
 
+  it("binds an environment credential to the configured service origin", async () => {
+    vi.stubEnv("LEADMAGIC_API_KEY", KEY);
+    const fetch = mockFetch({ body: VALID_EMAIL_BODY });
+    const proxy = "https://proxy.example.com/lm";
+    const config = { baseUrl: proxy, fetch: fetch.fetch };
+    expect(thrown(() => createClient(config)).code).toBe("untrusted_base_url");
+    vi.stubEnv("LEADMAGIC_BASE_URL", proxy);
+    expect(
+      thrown(() =>
+        createClient({ ...config, baseUrl: "https://proxy.example.com:8443" })
+      ).code
+    ).toBe("untrusted_base_url");
+    expect(fetch.calls).toHaveLength(0);
+    await createClient({ ...config, baseUrl: `${proxy}/v2` }).validateEmail(
+      "a@example.com"
+    );
+    expect(fetch.calls[0]?.headers["x-api-key"]).toBe(KEY);
+  });
+
+  it.each([
+    "https://user:pass@proxy.example.com",
+    "https://proxy.example.com?target=a",
+    "https://proxy.example.com#frag",
+  ])("requires an unambiguous service base URL", (baseUrl) => {
+    expect(thrown(() => createClient({ apiKey: KEY, baseUrl })).code).toBe(
+      "insecure_base_url"
+    );
+  });
+
   it("allows https anywhere and http on this machine", () => {
     for (const baseUrl of [
       "https://proxy.example.com/lm",

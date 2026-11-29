@@ -66,6 +66,12 @@ export function toStreamMessage(
   jobId: string
 ): BulkStreamMessage | null {
   const d = isObject(data) ? data : {};
+  if (
+    (d.jobId !== undefined && d.jobId !== jobId) ||
+    (d.job_id !== undefined && d.job_id !== jobId)
+  ) {
+    return null;
+  }
   if (event === "ready") {
     return { type: "ready", jobId };
   }
@@ -77,7 +83,7 @@ export function toStreamMessage(
     };
   }
   if (d.type === "progress" || d.type === "error") {
-    return d as unknown as BulkStreamMessage;
+    return { ...d, jobId } as unknown as BulkStreamMessage;
   }
   // A job snapshot, as the Sandbox sends: read it as progress.
   if (typeof d.status === "string" && "total_rows" in d) {
@@ -86,7 +92,7 @@ export function toStreamMessage(
     const processed = num(d.processed_items);
     return {
       type: "progress",
-      jobId: typeof d.job_id === "string" ? d.job_id : jobId,
+      jobId,
       status: d.status,
       isTerminal: done,
       processedItems: processed,

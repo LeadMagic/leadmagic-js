@@ -44,42 +44,83 @@ function toEvent(block: string): ServerSentEvent | null {
   return { event, id, data: parseData(data.join("\n")) };
 }
 
-const BLOCK_END = /\r\n\r\n|\n\n|\r\r/u;
+// A worker progress frame holds at most 512,000 UTF-16 code units plus framing.
+// Two MiB also accommodates its UTF-8 encoding when each code unit needs three bytes.
+const MAX_FRAME_BYTES = 2 * 1024 * 1024;
+
+class EventFrameReader {
+  private readonly decoder = new TextDecoder();
+  private frame = new Uint8Array(4096);
+  private size: number;
+  private skipLineFeed: boolean;
+
+  constructor() {
+    this.size = 0;
+    this.skipLineFeed = false;
+  }
+
+  finish(): ServerSentEvent | null {
+    if (!this.size) {
+      return null;
+    }
+    const raw = this.decoder.decode(this.frame.subarray(0, this.size));
+    this.size = 0;
+    return toEvent(raw);
+  }
+
+  private append(byte: number): void {
+    if (this.size === this.frame.length) {
+      if (this.size === MAX_FRAME_BYTES) {
+        throw new RangeError("Bulk progress event exceeds the 2 MiB limit.");
+      }
+      const larger = new Uint8Array(this.frame.length * 2);
+      larger.set(this.frame);
+      this.frame = larger;
+    }
+    this.frame[this.size] = byte;
+    this.size += 1;
+  }
+
+  *read(chunk: Uint8Array): Generator<ServerSentEvent, void, undefined> {
+    for (const byte of chunk) {
+      // Accept LF, CR and CRLF, even when a CRLF straddles chunks.
+      if (this.skipLineFeed && byte === 10) {
+        this.skipLineFeed = false;
+        continue;
+      }
+      this.skipLineFeed = byte === 13;
+      const newline = this.skipLineFeed || byte === 10;
+      if (newline && (!this.size || this.frame[this.size - 1] === 10)) {
+        const event = this.finish();
+        if (event) {
+          yield event;
+        }
+      } else {
+        this.append(newline ? 10 : byte);
+      }
+    }
+  }
+}
 
 /** Reads a `text/event-stream` body event by event. */
 export async function* readEvents(
   body: ReadableStream<Uint8Array>
 ): AsyncGenerator<ServerSentEvent, void, undefined> {
   const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  let finished = false;
+  const frames = new EventFrameReader();
   try {
-    while (!finished) {
+    let chunk = await reader.read();
+    while (!chunk.done) {
+      yield* frames.read(chunk.value);
       // biome-ignore lint/performance/noAwaitInLoops: a stream is read in order.
-      const { done, value } = await reader.read();
-      buffer += done
-        ? decoder.decode()
-        : decoder.decode(value, { stream: true });
-      let match = BLOCK_END.exec(buffer);
-      while (match) {
-        const event = toEvent(buffer.slice(0, match.index));
-        buffer = buffer.slice(match.index + match[0].length);
-        if (event) {
-          yield event;
-        }
-        match = BLOCK_END.exec(buffer);
-      }
-      if (done) {
-        const last = toEvent(buffer);
-        if (last) {
-          yield last;
-        }
-        finished = true;
-      }
+      chunk = await reader.read();
+    }
+    const last = frames.finish();
+    if (last) {
+      yield last;
     }
   } finally {
-    // Stops the download when the caller breaks out early.
+    // Stops the download when the caller breaks out early or a frame is invalid.
     await reader.cancel().catch(() => undefined);
     reader.releaseLock();
   }

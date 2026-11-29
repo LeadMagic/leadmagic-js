@@ -14,10 +14,10 @@
     "nextjs"
   ],
   "homepage": "https://leadmagic.io/docs/sdk",
-  "bugs": "https://github.com/LeadMagic/leadmagic-js/issues",
+  "bugs": "https://github.com/LeadMagic/leadmagic-sdk/issues",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/LeadMagic/leadmagic-js.git",
+    "url": "git+https://github.com/LeadMagic/leadmagic-sdk.git",
     "directory": "packages/leadmagic"
   },
   "license": "MIT",
@@ -86,7 +86,7 @@
   },
   "peerDependencies": {
     "react": ">=18",
-    "zod": "^4.0.0"
+    "zod": "^4.6.6"
   },
   "peerDependenciesMeta": {
     "react": {
