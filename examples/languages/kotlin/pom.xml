@@ -20,7 +20,31 @@
     <sourceDirectory>src/main/kotlin</sourceDirectory>
     <plugins>
       <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-resources-plugin</artifactId>
+        <version>3.5.0</version>
+        <dependencies>
+          <dependency>
+            <groupId>org.codehaus.plexus</groupId><artifactId>plexus-utils</artifactId><version>3.6.4</version>
+          </dependency>
+        </dependencies>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.16.0</version>
+      </plugin>
+      <plugin>
         <groupId>org.jetbrains.kotlin</groupId><artifactId>kotlin-maven-plugin</artifactId><version>${kotlin.version}</version>
+        <!-- Keep the compiler plugin's own libraries on patched releases. -->
+        <dependencies>
+          <dependency>
+            <groupId>com.google.guava</groupId><artifactId>guava</artifactId><version>33.8.0-jre</version>
+          </dependency>
+          <dependency>
+            <groupId>org.codehaus.plexus</groupId><artifactId>plexus-utils</artifactId><version>4.0.3</version>
+          </dependency>
+        </dependencies>
         <executions>
           <execution><id>compile</id><phase>compile</phase><goals><goal>compile</goal></goals></execution>
         </executions>

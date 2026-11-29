@@ -322,10 +322,9 @@ export class BulkClient {
       if (isFinalStatus(result.data.status)) {
         return result;
       }
-      await delay(
-        Math.min(Math.max(500, interval), Math.max(0, deadline - Date.now())),
-        options.signal
-      );
+      const remaining = Math.max(0, deadline - Date.now());
+      const pollAfter = Math.max(500, interval);
+      await delay(Math.min(pollAfter, remaining), options.signal);
       if (options.signal?.aborted) {
         return {
           ...result,
@@ -335,6 +334,11 @@ export class BulkClient {
             "Waiting for the job was canceled."
           ),
         };
+      }
+      // A timer may wake just before the deadline. Do not start another request
+      // when the next scheduled poll was already outside the remaining budget.
+      if (pollAfter >= remaining) {
+        break;
       }
     } while (Date.now() < deadline);
     return {

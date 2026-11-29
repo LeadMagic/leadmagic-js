@@ -352,6 +352,7 @@ describe("bulk queue", () => {
       timeoutMs: 15,
     });
     expect(result.error?.code).toBe("timeout");
+    expect(mock.calls).toHaveLength(1);
     const recovery = await bulk.list({ product: "email_finder" });
     expect(
       recovery.data?.jobs.find((j) => j.file_name === "run-id")?.job_id
