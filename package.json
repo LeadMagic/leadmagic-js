@@ -11,7 +11,7 @@
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "registry:build": "node scripts/build-registry.mjs",
-    "release": "pnpm build && changeset publish",
+    "release": "gh workflow run release.yml --repo LeadMagic/leadmagic-sdk --ref main",
     "test": "pnpm -F leadmagic test",
     "test:contract": "pnpm -F leadmagic test:contract",
     "test:package": "node scripts/test-package.mjs",

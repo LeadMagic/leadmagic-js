@@ -32,4 +32,8 @@ After changing `registry/email-field.tsx`, run `pnpm registry:build` so the exam
 
 ## Releases
 
-Maintainers release by merging the "release" pull request that the release workflow opens when changesets are waiting on `main`. Merging it stages the new version on npm with provenance. A maintainer then approves it on npmjs.com, and only then can it be installed.
+Merge the version pull request that GitHub Actions opens when changesets reach `main`. The release workflow installs the packed tarball in a clean project, stages those same bytes on npm with provenance, and tags the release commit. A package maintainer then opens **Staged Packages** on npm and approves the version with 2FA. Verify the public version with `npm view leadmagic@latest version`.
+
+To start the workflow manually, run `pnpm release` with an authenticated GitHub CLI. It dispatches the workflow on `main`. To retry a failed job, select **Re-run failed jobs** on the existing run.
+
+If npm rejects staging with `E401`, a maintainer of the `leadmagic` npm package can check **Settings → Trusted publishing**. The stage-only GitHub Actions connection uses organization `LeadMagic`, repository `leadmagic-sdk`, workflow filename `release.yml`, and environment `npm`. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
