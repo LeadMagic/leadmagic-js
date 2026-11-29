@@ -5,9 +5,13 @@
 
 Find and validate work emails, enrich company profiles, and retrieve funding rounds. Run one lookup from your server or submit a dataset to the Bulk Queue.
 
+Use version 0.4.0 or later for all four lookups and the Bulk Queue.
+
 ```sh
-npm install leadmagic
+npm install "leadmagic@^0.4.0"
 ```
+
+If npm reports `ETARGET`, check `npm view leadmagic version`. You can run the examples from this checkout with the [contributor setup](CONTRIBUTING.md#set-up).
 
 ```ts
 import { createClient } from "leadmagic";

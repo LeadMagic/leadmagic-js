@@ -5,16 +5,74 @@ import { signWebhook, verifyWebhook } from "leadmagic/webhooks";
 
 // Runs as a plain ESM consumer, including inside workerd without Node compatibility.
 export async function checkRuntime() {
+  const email = "ada@example.com";
+  const responses = {
+    "/v1/people/email-validation": {
+      email,
+      email_status: "valid",
+      credits_consumed: 0,
+      message: "Email is valid.",
+    },
+    "/v1/people/email-finder": {
+      email,
+      status: "valid",
+      credits_consumed: 0,
+      message: "Email found.",
+    },
+    "/v3/companies/search": {
+      companies: [{ company_domain: "example.com" }],
+      credits_consumed: 0,
+    },
+    "/v1/companies/company-funding": {
+      basicInfo: { companyName: "Example" },
+      financialInfo: {
+        fundingHistory: [{ round: "Seed", date: "2025-01-01", amount: null }],
+      },
+      credits_consumed: 0,
+    },
+    "/v1/credits": { credits_available: 12.25 },
+  };
   const options = {
+    baseUrl: "https://sandbox.example",
     sandbox: true,
     fetch: (url) => {
       if (String(url).endsWith("/bulk/jobs/demo/download")) {
         return new Response("email\nada@example.com\n");
       }
-      return Response.json({ credits_available: 12.25 });
+      const path = new URL(url).pathname;
+      return path in responses
+        ? Response.json(responses[path])
+        : new Response("Unexpected fixture path", { status: 404 });
     },
   };
-  const credits = await createClient(options).getCredits();
+  const client = createClient(options);
+  const company = { domain: "example.com" };
+  const validation = await client.validateEmail(email);
+  if (validation.data?.verdict !== "deliverable") {
+    throw new Error("Email validation");
+  }
+  const contact = await client.findEmail({
+    ...company,
+    fullName: "Ada Example",
+  });
+  if (!contact.data?.found || contact.data.email !== email) {
+    throw new Error("Email finder");
+  }
+  const account = await client.enrichCompany(company);
+  if (
+    !account.data?.found ||
+    account.data.company?.company_domain !== company.domain
+  ) {
+    throw new Error("Company enrichment");
+  }
+  const funding = await client.getCompanyFunding(company);
+  if (
+    !funding.data?.found ||
+    funding.data.funding.financialInfo.fundingHistory[0]?.round !== "Seed"
+  ) {
+    throw new Error("Company funding");
+  }
+  const credits = await client.getCredits();
   if (credits.data?.available !== 12.25) {
     throw new Error("Credit balance");
   }
@@ -25,10 +83,10 @@ export async function checkRuntime() {
   ) {
     throw new Error("Bulk download");
   }
-  const email = await checkEmail("ada@example.com", {
+  const form = await checkEmail(email, {
     fetch: () => Response.json({ verdict: "unknown", roleBased: false }),
   });
-  if (email.verdict !== "unknown") {
+  if (form.verdict !== "unknown") {
     throw new Error("Form response");
   }
   const body = JSON.stringify({ event: "job.completed", jobId: "demo" });

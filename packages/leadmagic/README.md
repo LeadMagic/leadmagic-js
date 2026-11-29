@@ -2,8 +2,10 @@
 
 The official JavaScript and TypeScript SDK for [LeadMagic](https://leadmagic.io). Find and validate work emails, enrich companies, retrieve funding rounds and process datasets from JavaScript or TypeScript. Types ship in the package.
 
+Use version 0.4.0 or later for all four lookups and `leadmagic/bulk`.
+
 ```bash
-npm install leadmagic
+npm install "leadmagic@^0.4.0"
 ```
 
 ```ts
