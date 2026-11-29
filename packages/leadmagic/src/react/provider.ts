@@ -1,6 +1,6 @@
 import type { ReactElement, ReactNode } from "react";
 import { createContext, createElement, useContext, useRef } from "react";
-import type { EmailValidationResult } from "./check-email";
+import type { EmailValidationResult } from "../forms/check-email";
 import type { UseEmailValidationOptions } from "./use-email-validation";
 
 /** Options every `useEmailValidation` under the provider starts from. */

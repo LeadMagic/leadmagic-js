@@ -39,6 +39,18 @@ afterEach(() => {
 });
 
 describe("origin check", () => {
+  it("compares scheme and host against the route's origin", async () => {
+    const mock = mockFetch({ body: VALID_EMAIL_BODY });
+    const reply = await handlerWith(mock.fetch)(
+      post(
+        { email: "user@example.com" },
+        { origin: ORIGIN.replace("https:", "http:") }
+      )
+    );
+    expect(reply.status).toBe(403);
+    expect(mock.calls).toHaveLength(0);
+  });
+
   it("refuses other sites", async () => {
     const mock = mockFetch({ body: VALID_EMAIL_BODY });
     const res = await handlerWith(mock.fetch)(

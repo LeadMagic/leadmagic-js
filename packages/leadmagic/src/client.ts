@@ -10,6 +10,18 @@ import type {
 } from "./resources/email";
 import { validateEmailWith } from "./resources/email";
 
+import type {
+  FindEmailInput,
+  FindEmailOptions,
+  FindEmailResult,
+} from "./resources/finder";
+import { findEmailWith } from "./resources/finder";
+import type {
+  CompanyFundingInput,
+  GetCompanyFundingResult,
+} from "./resources/funding";
+import { getCompanyFundingWith } from "./resources/funding";
+
 export interface LeadMagicOptions {
   /** Defaults to `process.env.LEADMAGIC_API_KEY`. Never pass a key to browser code. */
   apiKey?: string;
@@ -26,16 +38,28 @@ export interface LeadMagicOptions {
    * `LEADMAGIC_SANDBOX=1`.
    */
   sandbox?: boolean;
-  /** Overall budget per call, retries included. Default 10000 ms. */
+  /** Overall budget per call, retries included. Default 35000 ms for Finder and 10000 ms for other calls. */
   timeoutMs?: number;
 }
 
 export interface LeadMagicClient {
+  /** Look up one company by domain, name or company profile URL. */
+  enrichCompany: LeadMagicClient["findCompany"];
   /** Look up one company by domain, name or LinkedIn URL. 1 credit when found. */
   findCompany: (
     input: FindCompanyInput,
     options?: RequestOptions
   ) => Promise<FindCompanyResult>;
+  /** Find one verified work address by person and employer, or by profile URL. */
+  findEmail: (
+    input: FindEmailInput,
+    options?: FindEmailOptions
+  ) => Promise<FindEmailResult>;
+  /** Funding profile including investments and investors. */
+  getCompanyFunding: (
+    input: CompanyFundingInput,
+    options?: RequestOptions
+  ) => Promise<GetCompanyFundingResult>;
   /** Credit balance. Free. */
   getCredits: (options?: RequestOptions) => Promise<GetCreditsResult>;
   /** True when this client talks to the Sandbox. */
@@ -48,9 +72,12 @@ export interface LeadMagicClient {
 }
 
 const DEFAULT_TIMEOUT_MS = 10_000;
+const FINDER_TIMEOUT_MS = 35_000;
 const DEFAULT_MAX_RETRIES = 2;
 
-function transport(options: LeadMagicOptions): TransportConfig {
+export function createTransport(
+  options: LeadMagicOptions = {}
+): TransportConfig {
   const resolved = resolveConfig(options);
   const fetchImpl = options.fetch ?? globalThis.fetch;
   if (typeof fetchImpl !== "function") {
@@ -73,11 +100,21 @@ function transport(options: LeadMagicOptions): TransportConfig {
  * after that comes back as `{ error }` instead of throwing.
  */
 export function createClient(options: LeadMagicOptions = {}): LeadMagicClient {
-  const config = transport(options);
+  const config = createTransport(options);
+  const finderConfig =
+    options.timeoutMs === undefined
+      ? { ...config, timeoutMs: FINDER_TIMEOUT_MS }
+      : config;
+  const enrichCompany = (input: FindCompanyInput, opts?: RequestOptions) =>
+    findCompanyWith(config, input, opts);
   return {
     sandbox: config.sandbox,
     validateEmail: (email, opts) => validateEmailWith(config, email, opts),
-    findCompany: (input, opts) => findCompanyWith(config, input, opts),
+    findCompany: enrichCompany,
+    enrichCompany,
+    findEmail: (input, opts) => findEmailWith(finderConfig, input, opts),
+    getCompanyFunding: (input, opts) =>
+      getCompanyFundingWith(config, input, opts),
     getCredits: (opts) => getCreditsWith(config, opts),
   };
 }
@@ -87,7 +124,7 @@ export function validateEmail(
   email: string,
   options?: ValidateEmailOptions
 ): Promise<ValidateEmailResult> {
-  return validateEmailWith(transport({}), email, options);
+  return validateEmailWith(createTransport(), email, options);
 }
 
 /** Look up one company with the key from `LEADMAGIC_API_KEY`. */
@@ -95,12 +132,35 @@ export function findCompany(
   input: FindCompanyInput,
   options?: RequestOptions
 ): Promise<FindCompanyResult> {
-  return findCompanyWith(transport({}), input, options);
+  return findCompanyWith(createTransport(), input, options);
 }
 
 /** Credit balance for the key in `LEADMAGIC_API_KEY`. */
 export function getCredits(
   options?: RequestOptions
 ): Promise<GetCreditsResult> {
-  return getCreditsWith(transport({}), options);
+  return getCreditsWith(createTransport(), options);
+}
+
+/** Enrich one company using the configured API key. */
+export const enrichCompany: typeof findCompany = findCompany;
+
+/** Find a verified work email using the configured API key. */
+export function findEmail(
+  input: FindEmailInput,
+  options?: FindEmailOptions
+): Promise<FindEmailResult> {
+  return findEmailWith(
+    createTransport({ timeoutMs: FINDER_TIMEOUT_MS }),
+    input,
+    options
+  );
+}
+
+/** Look up company funding using the configured API key. */
+export function getCompanyFunding(
+  input: CompanyFundingInput,
+  options?: RequestOptions
+): Promise<GetCompanyFundingResult> {
+  return getCompanyFundingWith(createTransport(), input, options);
 }

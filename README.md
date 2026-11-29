@@ -1,55 +1,67 @@
-# LeadMagic for JavaScript
+# LeadMagic SDK for JavaScript and TypeScript
 
 [![npm](https://img.shields.io/npm/v/leadmagic)](https://www.npmjs.com/package/leadmagic)
 [![CI](https://github.com/LeadMagic/leadmagic-js/actions/workflows/ci.yml/badge.svg)](https://github.com/LeadMagic/leadmagic-js/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/npm/l/leadmagic)](LICENSE)
 
-The official [LeadMagic](https://leadmagic.io) SDK for JavaScript and TypeScript. Validate emails and look up companies from your server, and add email validation to a Next.js form in three files.
+Find and validate work emails, enrich company profiles, and retrieve funding rounds. Run one lookup from your server or submit a dataset to the Bulk Queue.
 
-```bash
+```sh
 npm install leadmagic
 ```
 
 ```ts
-import { validateEmail } from "leadmagic";
+import { createClient } from "leadmagic";
 
-const { data, error } = await validateEmail("alex@example.com");
-if (data) console.log(data.verdict); // "deliverable" | "undeliverable" | "unknown"
+const lm = createClient({ sandbox: true });
+const { data, error, meta } = await lm.findEmail({
+  fullName: "Ada Example",
+  domain: "example.com",
+});
+
+if (error) {
+  console.error(error.code, meta.requestId);
+} else if (data.found) {
+  console.log(data.email);
+} else if (data.retryable) {
+  console.log("Try this lookup later.");
+}
 ```
 
-Set `LEADMAGIC_API_KEY` on your server. No key yet? [Create an API key](https://app.leadmagic.io/settings/api).
+Sandbox calls return synthetic data and consume zero credits. For live requests, call `createClient()` on your server and set `LEADMAGIC_API_KEY`. On Vercel you can also obtain the credential through Connect. [Create an API key](https://app.leadmagic.io/settings/api) · [LeadMagic on Vercel Connect](https://vercel.com/connect/leadmagic)
 
-## What is in the package
+| Product            | Single lookup                     | Bulk product       |
+| ------------------ | --------------------------------- | ------------------ |
+| Email Validation   | `validateEmail(email)`            | `email_validation` |
+| Email Finder       | `findEmail({ fullName, domain })` | `email_finder`     |
+| Company Enrichment | `enrichCompany({ domain })`       | `company_finder`   |
+| Company Funding    | `getCompanyFunding({ domain })`   | `company_funding`  |
 
-| Import            | Use it for                                                              |
-| ----------------- | ----------------------------------------------------------------------- |
-| `leadmagic`       | `validateEmail`, `findCompany` and `getCredits` from any server runtime |
-| `leadmagic/next`  | A Route Handler that validates emails for your forms                    |
-| `leadmagic/react` | `useEmailValidation`, a headless hook for email fields                  |
+Each method is available on the client and as a named import. `findCompany` remains an alias of `enrichCompany`. Read actual per-request spend from `meta.credits.consumed` and the workspace balance with `getCredits()`.
 
-It runs on Node.js 20+, Bun, Deno, Cloudflare Workers and Vercel Functions. Types are included, and the package has no runtime dependencies.
+## Choose an entry point
 
-## Documentation
+| Import               | Use                                                                   |
+| -------------------- | --------------------------------------------------------------------- |
+| `leadmagic`          | Server-side lookups and credit balance                                |
+| `leadmagic/bulk`     | Validate, submit, monitor and download jobs                           |
+| `leadmagic/webhooks` | Verify signed callbacks with Web Crypto                               |
+| `leadmagic/forms`    | Browser validation and TanStack Query options using Fetch             |
+| `leadmagic/react`    | React hook, provider and form helpers                                 |
+| `leadmagic/next`     | Email validation handler for Next.js and Web Request/Response servers |
+| `leadmagic/zod`      | Optional input schemas for Zod 4                                      |
 
-- [Introduction](https://leadmagic.io/docs/sdk/introduction)
-- [Validate emails in Next.js forms](https://leadmagic.io/docs/sdk/nextjs-forms)
-- [Reference](https://leadmagic.io/docs/sdk/reference)
-- [Errors](https://leadmagic.io/docs/sdk/errors)
-- [Sandbox and testing](https://leadmagic.io/docs/sdk/sandbox)
-- [Keeping your key safe](https://leadmagic.io/docs/sdk/security)
+## Run the examples
 
-## In this repository
+- [Vercel playground](examples/vercel) · Try all four lookups, submit a sandbox job, and download its results. Includes Vercel Connect setup.
+- [Bulk Queue guide](docs/bulk.md) · Submit one job, save its ID and recover results after a restart.
+- [Framework and runtime guide](docs/frameworks.md) · Choose a server boundary, package manager and client integration.
+- [Next.js signup form](examples/next-signup) · Use a React hook or the installable shadcn email field.
+- [SDK reference and result types](packages/leadmagic/README.md) · Handle misses, errors and credits.
 
-| Path                                           |                                                   |
-| ---------------------------------------------- | ------------------------------------------------- |
-| [`packages/leadmagic`](packages/leadmagic)     | The SDK                                           |
-| [`examples/next-signup`](examples/next-signup) | A Next.js signup form built with shadcn/ui        |
-| [`registry`](registry)                         | The email field you install with `npx shadcn add` |
+## Implementation and release
 
-## Contributing and security
+The [implementation plan](docs/implementation-plan.md) tracks API contracts, runtime coverage, queue rollout, Vercel onboarding and release checks.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) to set up the repository and send a change. To report a security problem, follow [SECURITY.md](SECURITY.md) instead of opening an issue.
+## Development
 
-## License
-
-[MIT](LICENSE)
+Run `pnpm install --frozen-lockfile` and `pnpm check`. The networked `pnpm test:contract` command uses the public Sandbox. [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT license](LICENSE)

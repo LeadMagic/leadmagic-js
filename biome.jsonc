@@ -18,6 +18,13 @@
   },
   "overrides": [
     {
+      // Installed from the just-packed tarball in an isolated consumer directory.
+      "includes": ["scripts/fixtures/**"],
+      "linter": {
+        "rules": { "correctness": { "noUndeclaredDependencies": "off" } }
+      }
+    },
+    {
       // Copied into users' projects, where @/components and leadmagic resolve.
       "includes": [
         "registry/**",

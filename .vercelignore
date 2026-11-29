@@ -1,0 +1,5 @@
+**/.env*
+**/*.tgz
+**/node_modules
+**/.next
+**/.git

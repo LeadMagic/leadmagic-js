@@ -34,8 +34,16 @@ jobs:
       - run: pnpm check:package
       - name: Registry file is up to date
         run: node scripts/build-registry.mjs --check
-      - name: Example app builds
-        run: pnpm -F next-signup-example build
+      - name: Exercise server framework examples
+        run: pnpm -F leadmagic-framework-examples smoke
+      - name: Build Next.js examples
+        run: |
+          pnpm -F next-signup-example build
+          pnpm -F leadmagic-vercel-example build
+      - name: Packed npm and Cloudflare Workers consumers
+        run: |
+          pnpm test:package npm node
+          pnpm test:package pnpm workerd
 
   node-versions:
     name: Node ${{ matrix.node }}
@@ -70,4 +78,31 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm contract:check
       - run: pnpm test:contract
+
+  consumers:
+    name: Packed SDK · ${{ matrix.manager }} / ${{ matrix.runtime }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        include:
+          - { manager: bun, runtime: bun, tool: bun@1.4.5 }
+          - { manager: yarn, runtime: node, tool: yarn@1.22.22 }
+          - { manager: pnpm, runtime: deno, tool: deno@2.9.6 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Install the consumer runtime
+        run: npm install --prefix "$RUNNER_TEMP/consumer-tools" "${{ matrix.tool }}"
+      - name: Exercise a clean tarball install
+        run: PATH="$RUNNER_TEMP/consumer-tools/node_modules/.bin:$PATH" pnpm test:package ${{ matrix.manager }} ${{ matrix.runtime }}

@@ -98,35 +98,18 @@ function isDev(): boolean {
   return readEnv("NODE_ENV") !== "production";
 }
 
-function hostOf(value: string): string | undefined {
-  try {
-    return new URL(value).host;
-  } catch {
-    // Not a URL: no host to compare.
-  }
-}
-
-/** Same-origin requests, plus any origin listed in `allowedOrigins`. */
+/** Compare complete origins. When a proxy changes the URL, configure its public origin explicitly. */
 export function isAllowedOrigin(
   request: Request,
   allowedOrigins: readonly string[] = []
 ): boolean {
-  if (request.headers.get("sec-fetch-site") === "same-origin") {
-    return true;
-  }
   const origin = request.headers.get("origin");
   if (!origin) {
-    return false;
+    return request.headers.get("sec-fetch-site") === "same-origin";
   }
-  const requestHost =
-    request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ??
-    request.headers.get("host") ??
-    hostOf(request.url);
-  if (requestHost && hostOf(origin) === requestHost) {
-    return true;
-  }
-  return allowedOrigins.some(
-    (allowed) => stripTrailingSlashes(allowed) === origin
+  return (
+    origin === new URL(request.url).origin ||
+    allowedOrigins.some((allowed) => stripTrailingSlashes(allowed) === origin)
   );
 }
 

@@ -305,3 +305,62 @@ describe("key safety", () => {
     expect(JSON.stringify(error)).not.toContain(apiKey);
   });
 });
+
+describe("transport boundaries", () => {
+  it("preserves response metadata when reading the body fails", async () => {
+    const body = new ReadableStream({
+      start(controller) {
+        controller.error(new Error("connection closed"));
+      },
+    });
+    const mock = mockFetch(
+      () =>
+        new Response(body, {
+          headers: { "x-request-id": "req_body_truncated" },
+        })
+    );
+    const result = await createClient({
+      apiKey,
+      fetch: mock.fetch,
+      maxRetries: 0,
+    }).getCredits();
+    expect(result.error?.code).toBe("network_error");
+    expect(result.meta).toMatchObject({
+      status: 200,
+      requestId: "req_body_truncated",
+    });
+  });
+
+  it("returns budget errors on the first attempt", async () => {
+    const mock = mockFetch({
+      status: 429,
+      body: problem(429, "monthly_budget_exceeded"),
+      headers: { "retry-after": "0" },
+    });
+    const result = await createClient({
+      apiKey,
+      fetch: mock.fetch,
+    }).getCredits();
+    expect(result.error?.kind).toBe("billing");
+    expect(mock.calls).toHaveLength(1);
+  });
+
+  it("strips credential headers in the Sandbox and redacts echoed credentials in live errors", async () => {
+    const mock = mockFetch({
+      status: 400,
+      body: problem(400, "validation_error", { detail: apiKey }),
+    });
+    await createClient({
+      sandbox: true,
+      headers: { "X-API-Key": apiKey, Authorization: "unused" },
+      fetch: mock.fetch,
+    }).getCredits();
+    expect(mock.calls[0]?.headers["x-api-key"]).toBeUndefined();
+    expect(mock.calls[0]?.headers.authorization).toBeUndefined();
+    const result = await createClient({
+      apiKey,
+      fetch: mock.fetch,
+    }).getCredits();
+    expect(result.error?.message).toBe("[api key]");
+  });
+});

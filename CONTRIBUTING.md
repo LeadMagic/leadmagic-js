@@ -17,7 +17,9 @@ pnpm test:contract    # the SDK against the public Sandbox (needs the network)
 pnpm -F next-signup-example dev
 ```
 
-The tests use a mock `fetch` and need no API key. The example needs `LEADMAGIC_API_KEY` in `examples/next-signup/.env.local`.
+The unit tests use local fixtures. Start the keyless four-product playground with `pnpm build` and `pnpm -F leadmagic-vercel-example dev`. For the signup form, set `LEADMAGIC_SANDBOX=1` or use a server-only API key. Run `pnpm test:package npm node` after building to check a clean tarball install.
+
+The four lookup routes and their wire inputs come from a pinned LeadMagic OpenAPI revision. To adopt a contract change, update the revision in `scripts/generate-contract.mjs`, run `pnpm contract:generate` and review the diff. CI verifies the generated file with `pnpm contract:check`.
 
 ## Send a change
 

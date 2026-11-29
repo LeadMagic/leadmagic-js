@@ -19,15 +19,21 @@ The latest release on npm.
 
 **Your API key**
 
-- The SDK refuses to run in a browser with a key, and refuses keys in variables that frameworks bundle into client code, such as `NEXT_PUBLIC_LEADMAGIC_API_KEY`.
+- The live SDK rejects browser execution. It checks common public environment prefixes during server initialization and warns in production when it detects a public key variable.
 - The key is sent to `https` only (plain `http` is allowed for localhost), and never follows a redirect to another host.
-- The key is never written to logs or error messages.
+- The transport redacts the configured API key from network errors and API error bodies. The Sandbox strips authentication headers.
 
 **The form route (`leadmagic/next`)**
 
 - Answers same-origin JSON requests only, with a 2 kB body limit.
 - Returns `{ verdict, roleBased }` and nothing else from the API.
 - Caps checks per visitor and in total, and caches answers, so the route cannot be used to drain credits quickly. Add `protect` for bot detection or a shared rate limiter.
+
+**Bulk Queue and callbacks**
+
+- Keep signed job URLs, job tokens and webhook secrets in server-side storage scoped to the caller’s workspace.
+- Verify callback signatures against the original request bytes before reading the event. Deduplicate deliveries before performing downstream work.
+- A missing submission acknowledgement requires reconciliation with the job list before resubmission.
 
 **The package itself**
 

@@ -34,11 +34,15 @@ export type LeadMagicClientErrorCode =
   | "invalid_input"
   | "timeout"
   | "network_error"
+  | "unsupported_feature"
+  | "submission_uncertain"
   | "unexpected_response";
 
 /** Codes the API documents today. Unknown future codes still type-check as `string`. */
 export type LeadMagicApiErrorCode =
   | "validation_error"
+  | "idempotency_in_progress"
+  | "idempotency_key_mismatch"
   | "invalid_json"
   | "invalid_parameter"
   | "missing_required_field"
@@ -69,6 +73,7 @@ export interface LeadMagicErrorInit {
   action?: string;
   code: LeadMagicErrorCode;
   docsUrl?: string;
+  jobId?: string;
   kind: LeadMagicErrorKind;
   message: string;
   param?: string[];
@@ -92,6 +97,8 @@ export class LeadMagicError extends Error {
   readonly reason: string | undefined;
   /** Request fields the API rejected. */
   readonly param: string[] | undefined;
+  /** The original bulk job when an idempotent submission is still pending. */
+  readonly jobId: string | undefined;
   /** Quote this to support. */
   readonly requestId: string | undefined;
   /** Seconds to wait before retrying, from `Retry-After`. */
@@ -106,6 +113,7 @@ export class LeadMagicError extends Error {
     this.kind = init.kind;
     this.status = init.status;
     this.reason = init.reason;
+    this.jobId = init.jobId;
     this.param = init.param;
     this.requestId = init.requestId;
     this.retryAfter = init.retryAfter;
@@ -115,7 +123,10 @@ export class LeadMagicError extends Error {
 
   /** True for failures worth retrying later: rate limits and outages. */
   get retryable(): boolean {
-    return this.kind === "rate_limit" || this.kind === "unavailable";
+    return (
+      this.code !== "submission_uncertain" &&
+      (this.kind === "rate_limit" || this.kind === "unavailable")
+    );
   }
 
   toJSON(): Record<string, unknown> {
@@ -126,6 +137,7 @@ export class LeadMagicError extends Error {
       status: this.status,
       message: this.message,
       reason: this.reason,
+      jobId: this.jobId,
       param: this.param,
       requestId: this.requestId,
       retryAfter: this.retryAfter,
@@ -156,6 +168,8 @@ const CLIENT_KINDS: Record<LeadMagicClientErrorCode, LeadMagicErrorKind> = {
   timeout: "unavailable",
   network_error: "unavailable",
   unexpected_response: "unavailable",
+  unsupported_feature: "invalid_input",
+  submission_uncertain: "unavailable",
 };
 
 /** Maps an API status and code onto a {@link LeadMagicErrorKind}. */
@@ -163,7 +177,7 @@ export function kindFor(
   status: number,
   code: string | undefined
 ): LeadMagicErrorKind {
-  if (code && code in CLIENT_KINDS) {
+  if (code && Object.hasOwn(CLIENT_KINDS, code)) {
     return CLIENT_KINDS[code as LeadMagicClientErrorCode];
   }
   if (code && BUDGET_CODES.has(code)) {
@@ -312,6 +326,12 @@ export function errorFromResponse(
       text(problem?.message) ??
       defaultMessage(status),
     reason: token(context?.reason),
+    jobId:
+      code === "idempotency_in_progress" &&
+      typeof context?.jobId === "string" &&
+      REQUEST_ID.test(context.jobId)
+        ? context.jobId
+        : undefined,
     param: param?.length ? param : undefined,
     requestId:
       typeof requestId === "string" && REQUEST_ID.test(requestId)

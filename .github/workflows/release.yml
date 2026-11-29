@@ -81,6 +81,13 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "$RELEASE_BRANCH"
+          # A rolled-back npm release can leave a newer, immutable Git tag.
+          # Apply the changesets to the highest stable release in this history.
+          current=$(jq -r .version packages/leadmagic/package.json)
+          tagged=$(git tag --merged HEAD --list 'leadmagic@*' | sed -nE 's/^leadmagic@([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' | sort -V | tail -1)
+          if [[ -n "$tagged" && "$current" != "$tagged" && "$(printf '%s\n' "$current" "$tagged" | sort -V | tail -1)" == "$tagged" ]]; then
+            npm pkg set "version=$tagged" --prefix packages/leadmagic
+          fi
           pnpm version-packages
           pnpm install --lockfile-only
           git add -A
@@ -90,7 +97,7 @@ jobs:
           if [[ -z $(gh pr list --head "$RELEASE_BRANCH" --state open --json url --jq '.[0].url // ""') ]]; then
             gh pr create --base main --head "$RELEASE_BRANCH" \
               --title "chore: release leadmagic@$version" \
-              --body "Merging publishes leadmagic@$version to npm."
+              --body "Merging stages leadmagic@$version on npm for maintainer approval."
           fi
 
   build:
