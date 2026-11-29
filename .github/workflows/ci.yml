@@ -37,10 +37,8 @@ jobs:
         run: node scripts/build-registry.mjs --check
       - name: Exercise server framework examples
         run: pnpm -F leadmagic-framework-examples smoke
-      - name: Build Next.js examples
-        run: |
-          pnpm -F next-signup-example build
-          pnpm -F leadmagic-vercel-example build
+      - name: Build the Next.js signup example
+        run: pnpm -F next-signup-example build
       - name: Packed npm and Cloudflare Workers consumers
         run: |
           pnpm test:package npm node
@@ -52,7 +50,7 @@ jobs:
     timeout-minutes: 8
     strategy:
       matrix:
-        node: [ 20, 22 ]
+        node: [ 20, 22, 26 ]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -68,7 +66,7 @@ jobs:
   contract:
     name: Sandbox contract
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -81,6 +79,17 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm contract:check
       - run: pnpm test:contract
+      - name: Build the SDK and Vercel playground
+        run: pnpm --filter leadmagic-vercel-example... build
+      - name: Exercise the built playground against the keyless Sandbox
+        working-directory: examples/vercel
+        run: |
+          node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3334 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 \
+            --output /dev/null http://127.0.0.1:3334/
+          node scripts/smoke.mjs http://127.0.0.1:3334
 
   consumers:
     name: Packed SDK · ${{ matrix.manager }} / ${{ matrix.runtime }}

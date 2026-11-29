@@ -14,7 +14,7 @@ pnpm --filter leadmagic-vercel-example dev
 
 Open [localhost:3334](http://localhost:3334). The [signup example](../next-signup) runs separately on port 3333.
 
-With the example running, use `pnpm --filter leadmagic-vercel-example smoke` to exercise all four hosted sandbox lookups and queue jobs through the local HTTP handlers. To test an accessible preview, append its HTTPS origin. The command verifies that the operator endpoint rejects requests without credentials.
+With the example running, use `pnpm --filter leadmagic-vercel-example smoke` to exercise all four hosted sandbox lookups and queue jobs through the local HTTP handlers. To test an accessible preview, append its HTTPS origin. CI runs the same smoke test against the production build. It checks the lookup result shapes, zero-credit metadata, job status, CSV downloads and access to the operator endpoint.
 
 ## Deploy a preview
 
