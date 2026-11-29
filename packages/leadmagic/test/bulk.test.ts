@@ -439,6 +439,26 @@ describe("bulk queue", () => {
     expect(seen).toEqual(["ready", "progress"]);
     expect(mock.calls[0]?.headers.accept).toBe("text/event-stream");
   });
+  it.each([
+    ["event: end\ndata: {}\n\n", "ended"],
+    ['event: kill\ndata: {"reason":"budget_exceeded"}\n\n', "budget_exceeded"],
+    [
+      `data: {"job_id":"${jobId}","status":"completed","total_rows":1}\n`,
+      "ended",
+    ],
+  ])("handles the final stream frame %j", async (frame, reason) => {
+    const mock = mockFetch(
+      () => new Response(`event: ready\ndata: {}\n\n${frame}`)
+    );
+    const messages: BulkStreamMessage[] = [];
+    for await (const message of makeClient(mock.fetch).stream(jobId)) {
+      messages.push(message);
+    }
+    expect(messages).toEqual([
+      { type: "ready", jobId },
+      { type: "closed", jobId, reason },
+    ]);
+  });
 });
 
 describe.skipIf(!process.env.LEADMAGIC_CONTRACT)("public Sandbox queue", () => {

@@ -59,7 +59,7 @@ class EventFrameReader {
     this.skipLineFeed = false;
   }
 
-  finish(): ServerSentEvent | null {
+  private finish(): ServerSentEvent | null {
     if (!this.size) {
       return null;
     }
@@ -115,10 +115,7 @@ export async function* readEvents(
       // biome-ignore lint/performance/noAwaitInLoops: a stream is read in order.
       chunk = await reader.read();
     }
-    const last = frames.finish();
-    if (last) {
-      yield last;
-    }
+    // An SSE event is complete only after its blank line. Drop a partial frame at EOF.
   } finally {
     // Stops the download when the caller breaks out early or a frame is invalid.
     await reader.cancel().catch(() => undefined);
